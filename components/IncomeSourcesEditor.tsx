@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { CURRENCIES, walletName, walletOptionLabel } from "@/lib/constants";
-import { fmtEgp, fmtNumber, toNum } from "@/lib/format";
+import { fmtNumber } from "@/lib/format";
 
 type Source = {
   id: number;
@@ -20,7 +20,6 @@ type ServerAction = (fd: FormData) => Promise<void>;
 
 function Fields({ s }: { s?: Source }) {
   const [currency, setCurrency] = useState(s?.currency ?? "EGP");
-  const isEgp = currency === "EGP";
   return (
     <>
       <Input name="name" placeholder="اسم المصدر" defaultValue={s?.name ?? ""} required />
@@ -30,7 +29,6 @@ function Fields({ s }: { s?: Source }) {
         ))}
       </NativeSelect>
       <Input type="text" inputMode="decimal" name="defaultAmount" placeholder="المبلغ" defaultValue={s ? String(s.defaultAmount) : ""} required />
-      <Input type="text" inputMode="decimal" name="defaultRate" placeholder="سعر التحويل" defaultValue={s ? String(s.defaultRate) : "1"} className={isEgp ? "hidden" : ""} />
     </>
   );
 }
@@ -48,14 +46,14 @@ export default function IncomeSourcesEditor({
 }) {
   const [editingId, setEditingId] = useState<number | null>(null);
   const addRef = useRef<HTMLFormElement>(null);
-  const grid = "grid grid-cols-2 gap-2 sm:grid-cols-[1fr_auto_auto_auto_auto]";
+  const grid = "grid grid-cols-2 gap-2 sm:grid-cols-[1fr_auto_auto_auto]";
 
   return (
     <Card className="gap-3 p-5">
       <div>
         <h3 className="text-base font-bold">مصادر الدخل الثابتة</h3>
         <p className="mt-1 text-xs text-muted-foreground">
-          كل مصدر بيدخل محفظة معيّنة (الإيجار ← محفظة الجنيه، الراتب في السعودية ← محفظة الريال). لما تختاره وقت الإضافة المحفظة بتتحدد لوحدها وتقدر تغيّرها.
+          كل مصدر بيدخل محفظة معيّنة (الإيجار ← محفظة الجنيه، الراتب في السعودية ← محفظة الريال). لما تختاره وقت الإضافة المحفظة بتتحدد لوحدها وتقدر تغيّرها. سعر الريال/الدولار بتكتبه مع كل عملية.
         </p>
       </div>
 
@@ -89,7 +87,6 @@ export default function IncomeSourcesEditor({
                 </span>
                 <span dir="ltr" className="text-right text-xs text-muted-foreground tabular-nums">
                   {fmtNumber(s.defaultAmount)} {s.currency}
-                  {s.currency !== "EGP" ? ` × ${toNum(s.defaultRate)} = ${fmtEgp(toNum(s.defaultAmount) * toNum(s.defaultRate))} EGP` : ""}
                 </span>
               </div>
               <span className="flex gap-0.5">

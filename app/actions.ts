@@ -33,14 +33,11 @@ function dateOrNull(fd: FormData, key: string): string | null {
   return v || null;
 }
 
-// سعر التحويل: لو العملة جنيه = 1، ولو اتكتب سعر نستخدمه، ولو فاضي نستخدم السعر الافتراضي من الإعدادات
-// (قبل كده كان بيبقى 1 فيتحسب الريال كأنه جنيه، وده كان بيخلط العملات)
+// سعر التحويل: جنيه = 1، وأي عملة تانية لازم السعر يتكتب مع كل عملية (مفيش سعر افتراضي)
 async function resolveRate(currency: string, input: number): Promise<number> {
   if (currency === "EGP") return 1;
   if (input > 0) return input;
-  const st = await getSettings();
-  const d = currency === "SAR" ? toNum(st.rateSar) : currency === "USD" ? toNum(st.rateUsd) : 0;
-  return d > 0 ? d : 1;
+  throw new Error("لازم تكتب سعر الـ " + currency + " بالجنيه في كل عملية");
 }
 
 async function ensureYear(year: number) {
@@ -63,8 +60,6 @@ export async function updateSettings(fd: FormData) {
     .update(s.settings)
     .set({
       siteTitle: str(fd, "siteTitle") || "تخطيط الدخل",
-      rateSar: String(num(fd, "rateSar") || 1),
-      rateUsd: String(num(fd, "rateUsd") || 1),
       updatedAt: new Date(),
     })
     .where(eq(s.settings.id, 1));
@@ -139,7 +134,7 @@ export async function addIncomeSource(fd: FormData) {
       name,
       currency: str(fd, "currency") || "EGP",
       defaultAmount: String(num(fd, "defaultAmount")),
-      defaultRate: String(num(fd, "defaultRate") || 1),
+      defaultRate: "1",
     });
   revalidateAll();
 }
@@ -152,7 +147,7 @@ export async function updateIncomeSource(fd: FormData) {
         name: str(fd, "name"),
         currency: str(fd, "currency") || "EGP",
         defaultAmount: String(num(fd, "defaultAmount")),
-        defaultRate: String(num(fd, "defaultRate") || 1),
+        defaultRate: "1",
       })
       .where(eq(s.incomeSources.id, id));
   revalidateAll();
@@ -476,40 +471,6 @@ export async function deleteTransfer(fd: FormData) {
 }
 
 // ---------- توليد الدخل الثابت لشهر ----------
-export async function generateRecurringIncome(fd: FormData) {
-  const year = parseInt(str(fd, "year"), 10);
-  const month = parseInt(str(fd, "month"), 10);
-  if (!Number.isFinite(year) || !Number.isFinite(month)) return;
-  const db = getDb();
-  await ensureYear(year);
-  const sources = await db.select().from(s.incomeSources).where(eq(s.incomeSources.active, true));
-  const existing = await db
-    .select({ sourceId: s.incomeEntries.sourceId })
-    .from(s.incomeEntries)
-    .where(and(eq(s.incomeEntries.year, year), eq(s.incomeEntries.month, month)));
-  const existingIds = new Set(existing.map((e) => e.sourceId));
-  const toInsert = sources
-    .filter((src) => !existingIds.has(src.id))
-    .map((src) => {
-      const original = toNum(src.defaultAmount);
-      const rate = src.currency === "EGP" ? 1 : toNum(src.defaultRate) || 1;
-      return {
-        year,
-        month,
-        sourceId: src.id,
-        label: src.name,
-        currency: src.currency,
-        originalAmount: String(original),
-        rate: String(rate),
-        amountEgp: String(computeEgp(original, rate)),
-        isAdhoc: false,
-      };
-    });
-  if (toInsert.length) await db.insert(s.incomeEntries).values(toInsert);
-  revalidateMonth(year, month);
-}
-
-// ---------- توليد المصروف الثابت لشهر (من بنود المصروفات المخطّطة) ----------
 export async function generateRecurringExpenses(fd: FormData) {
   const year = parseInt(str(fd, "year"), 10);
   const month = parseInt(str(fd, "month"), 10);

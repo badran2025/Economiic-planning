@@ -58,7 +58,6 @@ export default async function HomePage() {
         addIncome={addIncomeEntry}
         addExpense={addExpenseEntry}
         addTransfer={addTransfer}
-        defaultRates={{ SAR: Number(settings.rateSar) || 1, USD: Number(settings.rateUsd) || 1 }}
         wallets={<WalletBalances statement={buildStatement(ledger.rows, ALL_START, ALL_END, ledger.rates)} investments={buildInvestmentWallets(inv.rows, inv.dests, ALL_START, ALL_END)} />}
       />
     </div>

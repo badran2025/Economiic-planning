@@ -82,7 +82,7 @@ export function WalletStatements({
       {statement.hasForeign && (
         <p className="text-xs text-muted-foreground">
           الإجمالي بالجنيه تقريباً:{" "}
-          <b dir="ltr" className="inline-block tabular-nums text-foreground">{fmtEgp(statement.closingEgpEstimate)} EGP</b> — تقديري (العملات الأجنبية بسعر الإعدادات، لحد ما تتحوّل فعلاً).
+          <b dir="ltr" className="inline-block tabular-nums text-foreground">{fmtEgp(statement.closingEgpEstimate)} EGP</b> — تقديري (العملات الأجنبية بمتوسط الأسعار اللي سجّلتها، لحد ما تتحوّل فعلاً).
         </p>
       )}
     </div>

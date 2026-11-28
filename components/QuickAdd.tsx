@@ -69,7 +69,6 @@ export default function QuickAdd({
   addExpense,
   addTransfer,
   wallets,
-  defaultRates,
 }: {
   people: Opt[];
   categories: Opt[];
@@ -80,7 +79,6 @@ export default function QuickAdd({
   addExpense: ServerAction;
   addTransfer: ServerAction;
   wallets?: React.ReactNode;
-  defaultRates?: { SAR: number; USD: number };
 }) {
   const [type, setType] = useState<EntryType | null>(null);
   const [step, setStep] = useState(1);
@@ -232,7 +230,7 @@ export default function QuickAdd({
                     <NativeSelect value={sourceId} onChange={(e) => {
                       const id = e.target.value; setSourceId(id);
                       const src = incomeSources.find((s) => String(s.id) === id);
-                      if (src) { setCurrency(src.currency); setOriginal(String(toNum(src.defaultAmount))); setRate(String(toNum(src.defaultRate) || 1)); }
+                      if (src) { setCurrency(src.currency); setOriginal(String(toNum(src.defaultAmount))); }
                     }}>
                       <NativeSelectOption value="">— اختر مصدر —</NativeSelectOption>
                       {incomeSources.map((s) => <NativeSelectOption key={s.id} value={String(s.id)}>{s.name}</NativeSelectOption>)}
@@ -311,8 +309,6 @@ export default function QuickAdd({
                   value={currency}
                   onChange={(c) => {
                     setCurrency(c);
-                    const d = defaultRates?.[c as "SAR" | "USD"];
-                    if (c !== "EGP" && d) setRate(String(d));
                   }}
                 />
                 <p className="text-xs text-muted-foreground">
@@ -329,8 +325,8 @@ export default function QuickAdd({
                 </div>
                 {!isEgp && (
                   <div className="space-y-1.5">
-                    <Label className="text-xs text-muted-foreground">سعر الـ {currency} بالجنيه (للتقارير)</Label>
-                    <Input type="text" inputMode="decimal" placeholder="13.6" value={rate} onChange={(e) => setRate(e.target.value)} />
+                    <Label className="text-xs text-muted-foreground">سعر الـ {currency} بالجنيه في العملية دي</Label>
+                    <Input type="text" inputMode="decimal" placeholder="اكتب سعر اليوم" value={rate} onChange={(e) => setRate(e.target.value)} />
                   </div>
                 )}
               </div>
@@ -338,7 +334,7 @@ export default function QuickAdd({
                 <span className="text-sm text-muted-foreground">
                   {isEgp ? "" : <>المقابل بالجنيه: <span dir="ltr" className={cn("inline-block text-base font-bold tabular-nums", m.text)}>{fmtEgp(egp)} EGP</span></>}
                 </span>
-                <Button type="button" onClick={onSubmit} disabled={saving || toNum(original) === 0} className={cn(m.submit)}>
+                <Button type="button" onClick={onSubmit} disabled={saving || toNum(original) === 0 || (!isEgp && toNum(rate) <= 0)} className={cn(m.submit)}>
                   {saving ? "جارٍ الحفظ..." : type === "income" ? `+ إضافة ${m.label} لـ${walletName(currency)}` : `+ إضافة ${m.label} من ${walletName(currency)}`}
                 </Button>
               </div>

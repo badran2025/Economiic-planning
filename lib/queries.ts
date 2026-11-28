@@ -148,14 +148,15 @@ export type PlanSummary = {
 };
 
 export async function getPlanSummary(): Promise<PlanSummary> {
-  const [sources, planned, dests] = await Promise.all([
+  const [sources, planned, dests, rates] = await Promise.all([
     getIncomeSources(),
     getPlannedExpenses(),
     getInvestmentDestinations(),
+    getRates(),
   ]);
   const plannedIncome = sources
     .filter((x) => x.active)
-    .reduce((a, x) => a + toNum(x.defaultAmount) * toNum(x.defaultRate), 0);
+    .reduce((a, x) => a + toNum(x.defaultAmount) * (rates[x.currency as keyof Rates] ?? 1), 0);
   const plannedExpenses = planned.reduce((a, x) => a + toNum(x.amountEgp), 0);
   const plannedSurplus = Math.max(plannedIncome - plannedExpenses, 0);
   const destinations = dests
@@ -192,9 +193,27 @@ export async function getLedger(): Promise<{ rows: LedgerRow[]; rates: Rates }> 
   return { rows, rates };
 }
 
+// مفيش سعر ثابت: ده متوسط الأسعار اللي أنت سجّلتها فعلاً (للتقدير بس)، وصفر لو مفيش عمليات بالعملة دي
 export async function getRates(): Promise<Rates> {
-  const st = await getSettings();
-  return { EGP: 1, SAR: toNum(st.rateSar) || 1, USD: toNum(st.rateUsd) || 1 };
+  const db = getDb();
+  const agg = async (table: typeof s.incomeEntries | typeof s.expenseEntries) =>
+    db
+      .select({
+        currency: table.currency,
+        egp: sql<string>`coalesce(sum(${table.amountEgp}), 0)`,
+        orig: sql<string>`coalesce(sum(${table.originalAmount}), 0)`,
+      })
+      .from(table)
+      .groupBy(table.currency);
+  const [a, b] = await Promise.all([agg(s.incomeEntries), agg(s.expenseEntries)]);
+  const sum: Record<string, { egp: number; orig: number }> = {};
+  for (const r of [...a, ...b]) {
+    const x = (sum[r.currency] ??= { egp: 0, orig: 0 });
+    x.egp += toNum(r.egp);
+    x.orig += toNum(r.orig);
+  }
+  const avg = (c: string) => (sum[c] && sum[c].orig > 0 ? sum[c].egp / sum[c].orig : 0);
+  return { EGP: 1, SAR: avg("SAR"), USD: avg("USD") };
 }
 
 // ---------- محافظ الاستثمار ----------

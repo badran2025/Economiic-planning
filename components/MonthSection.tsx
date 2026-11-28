@@ -110,7 +110,7 @@ function CurrencyInputs({
       </Field>
       {!isEgp && (
         <Field label="سعر التحويل للجنيه">
-          <Input type="text" inputMode="decimal" name="rate" placeholder="13.6" value={rate} onChange={(e) => setRate(e.target.value)} />
+          <Input type="text" inputMode="decimal" name="rate" required placeholder="اكتب سعر اليوم" value={rate} onChange={(e) => setRate(e.target.value)} />
         </Field>
       )}
       <Field label="المقابل بالجنيه">

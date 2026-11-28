@@ -77,7 +77,7 @@ export default async function MonthPage({
       label: s.name,
       currency: s.currency,
       original: String(toNum(s.defaultAmount)),
-      rate: String(toNum(s.defaultRate) || 1),
+      rate: s.currency === "EGP" ? "1" : "",
       personId: null,
       categoryId: null,
       sourceId: s.id,

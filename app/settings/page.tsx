@@ -135,23 +135,15 @@ export default async function SettingsPage() {
 
         <TabsContent value="general" className="flex flex-col gap-4">
           <Card className="gap-3 p-5">
-            <h3 className="text-base font-bold">أسعار العملات الافتراضية</h3>
+            <h3 className="text-base font-bold">عام</h3>
             <form action={updateSettings} className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <div className="space-y-1.5">
                 <Label className="text-xs text-muted-foreground">اسم الموقع</Label>
                 <Input name="siteTitle" defaultValue={settings.siteTitle} />
               </div>
-              <div className="space-y-1.5">
-                <Label className="text-xs text-muted-foreground">سعر الريال السعودي</Label>
-                <Input type="text" inputMode="decimal" name="rateSar" defaultValue={String(settings.rateSar)} />
-              </div>
-              <div className="space-y-1.5">
-                <Label className="text-xs text-muted-foreground">سعر الدولار</Label>
-                <Input type="text" inputMode="decimal" name="rateUsd" defaultValue={String(settings.rateUsd)} />
-              </div>
               <Button type="submit">حفظ</Button>
             </form>
-            <p className="text-xs text-muted-foreground">للاسترشاد فقط — سعر التحويل الفعلي بيتحدد مع كل عملية.</p>
+            <p className="text-xs text-muted-foreground">مفيش سعر ثابت للعملات: سعر الريال والدولار بتكتبه مع كل عملية.</p>
           </Card>
           <Card className="flex-row flex-wrap items-center justify-between gap-3 p-4">
             <span className="text-sm text-muted-foreground">
