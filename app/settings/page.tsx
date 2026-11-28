@@ -61,7 +61,7 @@ export default async function SettingsPage() {
   return (
     <div className="flex flex-col gap-6">
       <section>
-        <Link href="/" className="text-sm text-muted-foreground hover:text-foreground">← الرئيسية</Link>
+        <Link href="/years" className="text-sm text-muted-foreground hover:text-foreground">← التحليل</Link>
         <h1 className="mt-1 text-2xl font-bold tracking-tight">الإعدادات</h1>
       </section>
 

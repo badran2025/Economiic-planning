@@ -27,7 +27,7 @@ export default async function YearPage({
   return (
     <div className="flex flex-col gap-8">
       <section>
-        <Link href="/" className="text-sm text-muted-foreground hover:text-foreground">← الرئيسية</Link>
+        <Link href="/years" className="text-sm text-muted-foreground hover:text-foreground">← التحليل</Link>
         <h1 className="mb-4 mt-1 text-2xl font-bold tracking-tight">
           سنة <span className="tabular-nums">{year}</span>
         </h1>

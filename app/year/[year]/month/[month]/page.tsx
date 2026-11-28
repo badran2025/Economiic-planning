@@ -93,7 +93,7 @@ export default async function MonthPage({
     <div className="flex flex-col gap-6">
       <section>
         <div className="mb-3 flex gap-1.5 text-sm text-muted-foreground">
-          <Link href="/" className="hover:text-foreground">الرئيسية</Link>
+          <Link href="/years" className="hover:text-foreground">التحليل</Link>
           <span>/</span>
           <Link href={`/year/${year}`} className="hover:text-foreground">
             سنة {year}
