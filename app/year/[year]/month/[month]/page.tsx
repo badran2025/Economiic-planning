@@ -7,6 +7,7 @@ import {
   getMonthIncome,
   getMonthInvestments,
   getMonthTotals,
+  getMonthTransfers,
   getPeople,
   getPlannedExpenses,
   getPlanSummary,
@@ -16,6 +17,7 @@ import { SetupNotice } from "@/components/SetupNotice";
 import MonthSection, { type AnyEntry } from "@/components/MonthSection";
 import { type GItem } from "@/components/GenerateRecurring";
 import { PlanComparison } from "@/components/PlanComparison";
+import { TransfersSection } from "@/components/TransfersSection";
 import { monthName } from "@/lib/constants";
 import { toNum } from "@/lib/format";
 import {
@@ -27,6 +29,7 @@ import {
   deleteExpenseEntry,
   deleteIncomeEntry,
   deleteInvestmentEntry,
+  deleteTransfer,
   updateExpenseEntry,
   updateIncomeEntry,
   updateInvestmentEntry,
@@ -43,9 +46,9 @@ export default async function MonthPage({
   const year = parseInt(yearStr, 10);
   const month = parseInt(monthStr, 10);
 
-  let totals, income, expenses, investments, people, categories, destinations, plan, sources, planned;
+  let totals, income, expenses, investments, people, categories, destinations, plan, sources, planned, transfers;
   try {
-    [totals, income, expenses, investments, people, categories, destinations, plan, sources, planned] =
+    [totals, income, expenses, investments, people, categories, destinations, plan, sources, planned, transfers] =
       await Promise.all([
         getMonthTotals(year, month),
         getMonthIncome(year, month),
@@ -57,6 +60,7 @@ export default async function MonthPage({
         getPlanSummary(),
         getIncomeSources(),
         getPlannedExpenses(),
+        getMonthTransfers(year, month),
       ]);
   } catch (e) {
     return <SetupNotice detail={e instanceof Error ? e.message : String(e)} />;
@@ -148,6 +152,8 @@ export default async function MonthPage({
         updateAction={updateInvestmentEntry}
         deleteAction={deleteInvestmentEntry}
       />
+
+      <TransfersSection year={year} month={month} items={transfers} deleteAction={deleteTransfer} />
 
       <PlanComparison plan={plan} actual={totals} />
     </div>

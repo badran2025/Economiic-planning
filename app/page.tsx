@@ -4,26 +4,30 @@ import {
   getInvestmentDestinations,
   getPeople,
   getPlannedExpenses,
+  getWallets,
 } from "@/lib/queries";
 import { SetupNotice } from "@/components/SetupNotice";
 import QuickAdd from "@/components/QuickAdd";
+import { WalletsCard } from "@/components/WalletsCard";
 import {
   addExpenseEntry,
   addIncomeEntry,
   addInvestmentEntry,
+  addTransfer,
 } from "./actions";
 
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
-  let people, categories, destinations, sources, planned;
+  let people, categories, destinations, sources, planned, wallets;
   try {
-    [people, categories, destinations, sources, planned] = await Promise.all([
+    [people, categories, destinations, sources, planned, wallets] = await Promise.all([
       getPeople(),
       getCategories(),
       getInvestmentDestinations(),
       getIncomeSources(),
       getPlannedExpenses(),
+      getWallets(),
     ]);
   } catch (e) {
     return <SetupNotice detail={e instanceof Error ? e.message : String(e)} />;
@@ -50,6 +54,8 @@ export default async function HomePage() {
         addIncome={addIncomeEntry}
         addExpense={addExpenseEntry}
         addInvestment={addInvestmentEntry}
+        addTransfer={addTransfer}
+        wallets={<WalletsCard data={wallets} compact />}
       />
     </div>
   );

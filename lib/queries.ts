@@ -3,6 +3,7 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import { getDb } from "./db";
 import * as s from "./db/schema";
 import { toNum } from "./format";
+import { ensureTransfersTable } from "./db/ensure";
 
 export type Totals = {
   income: number;
@@ -277,4 +278,69 @@ export async function getInvestmentProgress() {
     target: d.targetAmount === null ? null : toNum(d.targetAmount),
     actual: map.get(d.id) ?? 0,
   }));
+}
+
+
+// ---------- المحافظ (رصيد لكل عملة) ----------
+export type Wallet = { currency: string; balance: number; egpValue: number; estimated: boolean };
+export type WalletsSummary = { wallets: Wallet[]; totalEgp: number; hasEstimate: boolean };
+
+async function sumByCurrency(
+  table: typeof s.incomeEntries | typeof s.expenseEntries | typeof s.investmentEntries
+) {
+  const rows = await getDb()
+    .select({ currency: table.currency, total: sql<string>`coalesce(sum(${table.originalAmount}), 0)` })
+    .from(table)
+    .groupBy(table.currency);
+  const m = new Map<string, number>();
+  for (const r of rows) m.set(r.currency, toNum(r.total));
+  return m;
+}
+
+// الرصيد = دخل − مصروفات − استثمار − تحويلات خارجة + تحويلات داخلة (لكل عملة)
+export async function getWallets(): Promise<WalletsSummary> {
+  await ensureTransfersTable();
+  const db = getDb();
+  const [inc, exp, inv, settings, tOut, tIn] = await Promise.all([
+    sumByCurrency(s.incomeEntries),
+    sumByCurrency(s.expenseEntries),
+    sumByCurrency(s.investmentEntries),
+    getSettings(),
+    db
+      .select({ currency: s.transfers.fromCurrency, total: sql<string>`coalesce(sum(${s.transfers.fromAmount}), 0)` })
+      .from(s.transfers)
+      .groupBy(s.transfers.fromCurrency),
+    db
+      .select({ currency: s.transfers.toCurrency, total: sql<string>`coalesce(sum(${s.transfers.toAmount}), 0)` })
+      .from(s.transfers)
+      .groupBy(s.transfers.toCurrency),
+  ]);
+  const out = new Map(tOut.map((r) => [r.currency, toNum(r.total)]));
+  const into = new Map(tIn.map((r) => [r.currency, toNum(r.total)]));
+  const rates: Record<string, number> = { EGP: 1, SAR: toNum(settings.rateSar) || 1, USD: toNum(settings.rateUsd) || 1 };
+
+  const wallets: Wallet[] = ["EGP", "SAR", "USD"]
+    .map((c) => {
+      const balance =
+        (inc.get(c) ?? 0) - (exp.get(c) ?? 0) - (inv.get(c) ?? 0) - (out.get(c) ?? 0) + (into.get(c) ?? 0);
+      return { currency: c, balance, egpValue: balance * (rates[c] ?? 1), estimated: c !== "EGP" };
+    })
+    // نخفي العملة لو مفيش عليها أي حركة ورصيدها صفر
+    .filter((w) => w.balance !== 0 || w.currency === "EGP" || (inc.get(w.currency) ?? 0) + (exp.get(w.currency) ?? 0) > 0);
+
+  return {
+    wallets,
+    totalEgp: wallets.reduce((a, w) => a + w.egpValue, 0),
+    hasEstimate: wallets.some((w) => w.estimated && w.balance !== 0),
+  };
+}
+
+// ---------- التحويلات ----------
+export async function getMonthTransfers(year: number, month: number) {
+  await ensureTransfersTable();
+  return getDb()
+    .select()
+    .from(s.transfers)
+    .where(and(eq(s.transfers.year, year), eq(s.transfers.month, month)))
+    .orderBy(asc(s.transfers.id));
 }

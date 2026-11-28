@@ -118,3 +118,17 @@ export const investmentEntries = pgTable("investment_entries", {
   note: text("note").default(""),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
+
+// تحويل بين عملتين (مثلاً ريال ← جنيه). مش دخل ولا مصروف: نقل رصيد من محفظة لمحفظة.
+export const transfers = pgTable("transfers", {
+  id: serial("id").primaryKey(),
+  year: integer("year").notNull(),
+  month: integer("month").notNull(),
+  fromCurrency: text("from_currency").notNull(),
+  fromAmount: numeric("from_amount", { precision: 14, scale: 2 }).notNull().default("0"),
+  toCurrency: text("to_currency").notNull(),
+  toAmount: numeric("to_amount", { precision: 14, scale: 2 }).notNull().default("0"),
+  rate: numeric("rate", { precision: 14, scale: 6 }).notNull().default("1"),
+  note: text("note").default(""),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});

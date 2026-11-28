@@ -7,7 +7,7 @@ const META: Record<keyof Totals, { label: string; dot: string; text: string }> =
   income: { label: "الدخل", dot: "bg-emerald-500", text: "text-emerald-600 dark:text-emerald-400" },
   expenses: { label: "المصروفات", dot: "bg-rose-500", text: "text-rose-600 dark:text-rose-400" },
   investment: { label: "الاستثمار", dot: "bg-blue-500", text: "text-blue-600 dark:text-blue-400" },
-  net: { label: "المتبقّي", dot: "bg-amber-500", text: "text-amber-600 dark:text-amber-400" },
+  net: { label: "الصافي (تقديري)", dot: "bg-amber-500", text: "text-amber-600 dark:text-amber-400" },
 };
 
 const ORDER: (keyof Totals)[] = ["income", "expenses", "investment", "net"];

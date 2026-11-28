@@ -5,6 +5,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import * as s from "@/lib/db/schema";
 import { computeEgp, toNum } from "@/lib/format";
+import { ensureTransfersTable } from "@/lib/db/ensure";
 import {
   DEFAULT_CATEGORIES,
   DEFAULT_INCOME_SOURCES,
@@ -446,6 +447,42 @@ export async function deleteInvestmentEntry(fd: FormData) {
   const month = parseInt(str(fd, "month"), 10);
   if (id) await getDb().delete(s.investmentEntries).where(eq(s.investmentEntries.id, id));
   revalidateMonth(year, month);
+}
+
+// ---------- التحويلات بين العملات (مش دخل ولا مصروف) ----------
+export async function addTransfer(fd: FormData) {
+  const year = parseInt(str(fd, "year"), 10);
+  const month = parseInt(str(fd, "month"), 10);
+  const fromCurrency = str(fd, "fromCurrency");
+  const toCurrency = str(fd, "toCurrency");
+  const fromAmount = num(fd, "fromAmount");
+  const toAmount = num(fd, "toAmount");
+  if (!Number.isFinite(year) || !Number.isFinite(month)) return;
+  if (!fromCurrency || !toCurrency || fromCurrency === toCurrency) return;
+  if (fromAmount <= 0 || toAmount <= 0) return;
+  await ensureTransfersTable();
+  await ensureYear(year);
+  await getDb().insert(s.transfers).values({
+    year,
+    month,
+    fromCurrency,
+    fromAmount: String(fromAmount),
+    toCurrency,
+    toAmount: String(toAmount),
+    rate: String(Math.round((toAmount / fromAmount) * 1e6) / 1e6),
+    note: str(fd, "note"),
+  });
+  revalidateMonth(year, month);
+  revalidatePath("/years");
+}
+export async function deleteTransfer(fd: FormData) {
+  const id = intOrNull(fd, "id");
+  const year = parseInt(str(fd, "year"), 10);
+  const month = parseInt(str(fd, "month"), 10);
+  await ensureTransfersTable();
+  if (id) await getDb().delete(s.transfers).where(eq(s.transfers.id, id));
+  revalidateMonth(year, month);
+  revalidatePath("/years");
 }
 
 // ---------- توليد الدخل الثابت لشهر ----------

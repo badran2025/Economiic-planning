@@ -91,4 +91,16 @@ export const DDL_STATEMENTS: string[] = [
   `CREATE TABLE IF NOT EXISTS "years" (
     "year" integer PRIMARY KEY NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS "transfers" (
+    "id" serial PRIMARY KEY NOT NULL,
+    "year" integer NOT NULL,
+    "month" integer NOT NULL,
+    "from_currency" text NOT NULL,
+    "from_amount" numeric(14, 2) DEFAULT '0' NOT NULL,
+    "to_currency" text NOT NULL,
+    "to_amount" numeric(14, 2) DEFAULT '0' NOT NULL,
+    "rate" numeric(14, 6) DEFAULT '1' NOT NULL,
+    "note" text DEFAULT '',
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
 ];

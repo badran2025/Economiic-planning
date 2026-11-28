@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { getGrandTotals, getYearsWithTotals } from "@/lib/queries";
+import { getGrandTotals, getWallets, getYearsWithTotals } from "@/lib/queries";
+import { WalletsCard } from "@/components/WalletsCard";
 import { HeroTotals, TotalsStrip } from "@/components/Totals";
 import { SetupNotice } from "@/components/SetupNotice";
 import { Card } from "@/components/ui/card";
@@ -10,9 +11,9 @@ import { addYear, loadDefaults } from "@/app/actions";
 export const dynamic = "force-dynamic";
 
 export default async function YearsPage() {
-  let totals, years;
+  let totals, years, wallets;
   try {
-    [totals, years] = await Promise.all([getGrandTotals(), getYearsWithTotals()]);
+    [totals, years, wallets] = await Promise.all([getGrandTotals(), getYearsWithTotals(), getWallets()]);
   } catch (e) {
     return <SetupNotice detail={e instanceof Error ? e.message : String(e)} />;
   }
@@ -21,6 +22,8 @@ export default async function YearsPage() {
 
   return (
     <div className="flex flex-col gap-8">
+      <WalletsCard data={wallets} />
+
       <section>
         <h1 className="text-2xl font-bold tracking-tight">التحليل الإجمالي</h1>
         <p className="mb-4 mt-1 text-sm text-muted-foreground">

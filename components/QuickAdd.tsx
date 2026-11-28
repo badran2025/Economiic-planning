@@ -12,7 +12,7 @@ import { computeEgp, fmtEgp, toNum } from "@/lib/format";
 import { CURRENCIES, monthName } from "@/lib/constants";
 
 type Opt = { id: number; name: string };
-type EntryType = "income" | "expense" | "investment";
+type EntryType = "income" | "expense" | "investment" | "transfer";
 type ServerAction = (fd: FormData) => Promise<void>;
 type IncomeSource = { id: number; name: string; currency: string; defaultAmount: string | number; defaultRate: string | number };
 type PlannedExpense = { id: number; label: string; personId: number | null; categoryId: number | null; amountEgp: string | number };
@@ -22,6 +22,7 @@ const NEW = "__new__";
 const TYPES: { key: EntryType; label: string; big: string; text: string; submit: string }[] = [
   { key: "income", label: "دخل", big: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 ring-emerald-500/40", text: "text-emerald-600 dark:text-emerald-400", submit: "bg-emerald-600 text-white hover:bg-emerald-600/90" },
   { key: "expense", label: "مصروف", big: "bg-rose-500/10 text-rose-700 dark:text-rose-300 hover:bg-rose-500/20 ring-rose-500/40", text: "text-rose-600 dark:text-rose-400", submit: "bg-rose-600 text-white hover:bg-rose-600/90" },
+  { key: "transfer", label: "تحويل", big: "bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-500/20 ring-amber-500/40", text: "text-amber-600 dark:text-amber-400", submit: "bg-amber-600 text-white hover:bg-amber-600/90" },
   { key: "investment", label: "استثمار", big: "bg-blue-500/10 text-blue-700 dark:text-blue-300 hover:bg-blue-500/20 ring-blue-500/40", text: "text-blue-600 dark:text-blue-400", submit: "bg-blue-600 text-white hover:bg-blue-600/90" },
 ];
 
@@ -64,6 +65,8 @@ export default function QuickAdd({
   addIncome,
   addExpense,
   addInvestment,
+  addTransfer,
+  wallets,
 }: {
   people: Opt[];
   categories: Opt[];
@@ -73,6 +76,8 @@ export default function QuickAdd({
   addIncome: ServerAction;
   addExpense: ServerAction;
   addInvestment: ServerAction;
+  addTransfer: ServerAction;
+  wallets?: React.ReactNode;
 }) {
   const [type, setType] = useState<EntryType | null>(null);
   const [step, setStep] = useState(1);
@@ -92,6 +97,10 @@ export default function QuickAdd({
   const [desc, setDesc] = useState("");
   const [destSel, setDestSel] = useState("");
   const [destNew, setDestNew] = useState("");
+  const [fromCur, setFromCur] = useState("SAR");
+  const [fromAmt, setFromAmt] = useState("");
+  const [toCur, setToCur] = useState("EGP");
+  const [toAmt, setToAmt] = useState("");
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState<string | null>(null);
 
@@ -105,6 +114,7 @@ export default function QuickAdd({
     setIncMode("fixed"); setSourceId(""); setNewSource("");
     setExpMode("new"); setPlannedId(""); setCatSel(""); setCatNew(""); setPerSel(""); setPerNew(""); setDesc("");
     setDestSel(""); setDestNew("");
+    setFromCur("SAR"); setFromAmt(""); setToCur("EGP"); setToAmt("");
   }
   function flash(msg: string) {
     setDone(msg);
@@ -132,8 +142,29 @@ export default function QuickAdd({
     return [d, desc.trim()].filter(Boolean).join(" — ") || "—";
   }
 
+  const trRate = toNum(fromAmt) > 0 && toNum(toAmt) > 0 ? toNum(toAmt) / toNum(fromAmt) : 0;
+  const trReady = toNum(fromAmt) > 0 && toNum(toAmt) > 0 && fromCur !== toCur;
+
+  async function submitTransfer() {
+    const fd = new FormData();
+    fd.set("year", period.slice(0, 4));
+    fd.set("month", String(parseInt(period.slice(5, 7), 10)));
+    fd.set("fromCurrency", fromCur);
+    fd.set("fromAmount", fromAmt);
+    fd.set("toCurrency", toCur);
+    fd.set("toAmount", toAmt);
+    setSaving(true);
+    try {
+      await addTransfer(fd);
+      startOver();
+      flash("تم تسجيل التحويل ✓");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function onSubmit() {
-    if (!type) return;
+    if (!type || type === "transfer") return;
     const fd = new FormData();
     fd.set("year", period.slice(0, 4));
     fd.set("month", String(parseInt(period.slice(5, 7), 10)));
@@ -157,7 +188,7 @@ export default function QuickAdd({
         if (destSel === NEW) fd.set("destinationNew", destNew.trim()); else if (destSel) fd.set("destinationId", destSel);
         await addInvestment(fd);
       }
-      const names: Record<EntryType, string> = { income: "الدخل", expense: "المصروف", investment: "الاستثمار" };
+      const names: Record<string, string> = { income: "الدخل", expense: "المصروف", investment: "الاستثمار" };
       const msg = `تم إضافة ${names[type]} ✓`;
       startOver();
       flash(msg);
@@ -177,7 +208,7 @@ export default function QuickAdd({
           <h1 className="text-2xl font-bold tracking-tight">إضافة عملية</h1>
           <p className="mt-1 text-sm text-muted-foreground">اختار نوع العملية عشان تبدأ</p>
         </div>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {TYPES.map((t) => (
             <button
               key={t.key}
@@ -190,6 +221,7 @@ export default function QuickAdd({
             </button>
           ))}
         </div>
+        {wallets}
       </div>
     );
   }
@@ -219,7 +251,7 @@ export default function QuickAdd({
       {step > 2 && <Summary label="الشهر" value={`${monthName(parseInt(period.slice(5, 7), 10))} ${period.slice(0, 4)}`} onEdit={() => setStep(2)} />}
 
       {/* Step 3: المصدر / البند */}
-      {step === 3 && (
+      {type !== "transfer" && step === 3 && (
         <div className="flex flex-col gap-2">
           <StepTitle n={3}>{type === "income" ? "مصدر الدخل" : type === "expense" ? "بند المصروف" : "وجهة الاستثمار"}</StepTitle>
           <div className="flex flex-col gap-3 ps-8">
@@ -310,10 +342,10 @@ export default function QuickAdd({
           </div>
         </div>
       )}
-      {step > 3 && <Summary label={type === "income" ? "المصدر" : "البند"} value={whatSummary()} onEdit={() => setStep(3)} />}
+      {type !== "transfer" && step > 3 && <Summary label={type === "income" ? "المصدر" : "البند"} value={whatSummary()} onEdit={() => setStep(3)} />}
 
       {/* Step 4: المبلغ */}
-      {step === 4 && (
+      {type !== "transfer" && step === 4 && (
         <div className="flex flex-col gap-2">
           <StepTitle n={4}>المبلغ</StepTitle>
           <div className="ps-8">
@@ -340,6 +372,63 @@ export default function QuickAdd({
                 <span className="text-sm text-muted-foreground">المقابل بالجنيه: <span className={cn("text-base font-bold tabular-nums", m.text)}>{fmtEgp(egp)} EGP</span></span>
                 <Button type="button" onClick={onSubmit} disabled={saving || toNum(original) === 0} className={cn(m.submit)}>
                   {saving ? "جارٍ الحفظ..." : `+ إضافة ${m.label}`}
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* ===== تحويل بين عملتين ===== */}
+      {type === "transfer" && step === 3 && (
+        <div className="flex flex-col gap-2">
+          <StepTitle n={3}>المبلغ اللي خرج</StepTitle>
+          <div className="ps-8">
+            <div className="grid max-w-md grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs text-muted-foreground">المبلغ</Label>
+                <Input type="text" inputMode="decimal" autoFocus value={fromAmt} onChange={(e) => setFromAmt(e.target.value)} />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs text-muted-foreground">العملة</Label>
+                <NativeSelect value={fromCur} onChange={(e) => setFromCur(e.target.value)}>
+                  {CURRENCIES.map((c) => <NativeSelectOption key={c.code} value={c.code}>{c.label}</NativeSelectOption>)}
+                </NativeSelect>
+              </div>
+            </div>
+            <p className="mt-1.5 text-xs text-muted-foreground">اللي اتخصم من رصيدك (مثلاً بالريال).</p>
+            <div className="mt-3"><Button type="button" disabled={toNum(fromAmt) <= 0} onClick={() => setStep(4)}>التالي ←</Button></div>
+          </div>
+        </div>
+      )}
+      {type === "transfer" && step > 3 && <Summary label="خرج" value={`${fromAmt} ${fromCur}`} onEdit={() => setStep(3)} />}
+
+      {type === "transfer" && step === 4 && (
+        <div className="flex flex-col gap-2">
+          <StepTitle n={4}>المبلغ اللي وصل</StepTitle>
+          <div className="ps-8">
+            <div className="flex flex-col gap-3 rounded-lg border bg-muted/30 p-4">
+              <div className="grid max-w-md grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label className="text-xs text-muted-foreground">المبلغ</Label>
+                  <Input type="text" inputMode="decimal" autoFocus value={toAmt} onChange={(e) => setToAmt(e.target.value)} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs text-muted-foreground">العملة</Label>
+                  <NativeSelect value={toCur} onChange={(e) => setToCur(e.target.value)}>
+                    {CURRENCIES.map((c) => <NativeSelectOption key={c.code} value={c.code}>{c.label}</NativeSelectOption>)}
+                  </NativeSelect>
+                </div>
+              </div>
+              {fromCur === toCur && <p className="text-xs text-rose-600">لازم العملتين تكون مختلفة.</p>}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-sm text-muted-foreground">
+                  سعر التحويل الفعلي:{" "}
+                  <span className={cn("text-base font-bold tabular-nums", m.text)}>
+                    {trRate ? `1 ${fromCur} = ${(Math.round(trRate * 10000) / 10000).toString()} ${toCur}` : "—"}
+                  </span>
+                </span>
+                <Button type="button" onClick={submitTransfer} disabled={saving || !trReady} className={cn(m.submit)}>
+                  {saving ? "جارٍ الحفظ..." : "+ تسجيل التحويل"}
                 </Button>
               </div>
             </div>
