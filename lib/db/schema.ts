@@ -122,6 +122,8 @@ export const investmentEntries = pgTable("investment_entries", {
   // المبلغ وعملته على جهة الوجهة (null = نفس عملة ومبلغ الحركة)
   destCurrency: text("dest_currency"),
   destAmount: numeric("dest_amount", { precision: 14, scale: 2 }),
+  // اتنقلت لجدول التحويلات؟ (الجدول ده بقى للقراءة التاريخية بس)
+  migrated: boolean("migrated").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
 
@@ -130,6 +132,9 @@ export const transfers = pgTable("transfers", {
   id: serial("id").primaryKey(),
   year: integer("year").notNull(),
   month: integer("month").notNull(),
+  // المحفظتين: "cur:SAR" (محفظة صرف بعملتها) أو "inv:12" (محفظة استثمار = وجهة) أو "inv:none" (استثمار قديم بدون وجهة)
+  fromWallet: text("from_wallet").notNull().default(""),
+  toWallet: text("to_wallet").notNull().default(""),
   fromCurrency: text("from_currency").notNull(),
   fromAmount: numeric("from_amount", { precision: 14, scale: 2 }).notNull().default("0"),
   toCurrency: text("to_currency").notNull(),

@@ -1,7 +1,7 @@
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { fmtNumber } from "@/lib/format";
-import type { InvWallet } from "@/lib/wallets";
+import { walletLabel, type InvWallet } from "@/lib/wallets";
 
 const n = (v: number) => fmtNumber(v, 2);
 
@@ -19,10 +19,12 @@ export function InvestmentWallets({
   wallets,
   showOpening = false,
   periodLabel,
+  destNames = {},
 }: {
   wallets: InvWallet[];
   showOpening?: boolean;
   periodLabel?: string;
+  destNames?: Record<number, string>;
 }) {
   if (wallets.length === 0) return null;
   return (
@@ -49,8 +51,12 @@ export function InvestmentWallets({
                     <span dir="ltr" className="font-semibold tabular-nums">{n(w.opening)}</span>
                   </div>
                 )}
-                <Line label="إيداع" value={w.deposits} sign="+" tone="text-blue-600 dark:text-blue-400" />
-                {w.withdrawals !== 0 && <Line label="سحب" value={w.withdrawals} sign="−" tone="text-amber-600 dark:text-amber-400" />}
+                {w.details.filter((d) => d.dir === "in").map((d) => (
+                  <Line key={`i-${d.peer}`} label={`وارد من ${walletLabel(d.peer, destNames)}`} value={d.amount} sign="+" tone="text-blue-600 dark:text-blue-400" />
+                ))}
+                {w.details.filter((d) => d.dir === "out").map((d) => (
+                  <Line key={`o-${d.peer}`} label={`محوّل إلى ${walletLabel(d.peer, destNames)}`} value={d.amount} sign="−" tone="text-amber-600 dark:text-amber-400" />
+                ))}
               </div>
               <div className="flex items-center justify-between gap-2 border-t pt-2">
                 <span className="text-sm font-semibold">الرصيد</span>

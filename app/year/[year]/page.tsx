@@ -26,6 +26,7 @@ export default async function YearPage({
     return <SetupNotice detail={e instanceof Error ? e.message : String(e)} />;
   }
 
+  const destNames: Record<number, string> = Object.fromEntries(inv.dests.map((d) => [d.id, d.name]));
   const yearStmt = buildStatement(ledger.rows, ymOf(year, 1), ymOf(year, 12), ledger.rates);
   const months = Array.from({ length: 12 }, (_, i) => {
     const m = i + 1;
@@ -40,10 +41,11 @@ export default async function YearPage({
         <h1 className="mb-4 mt-1 text-2xl font-bold tracking-tight">
           سنة <span className="tabular-nums">{year}</span>
         </h1>
-        <WalletStatements statement={yearStmt} showOpening periodLabel="كشف حساب كل محفظة خلال السنة" />
+        <WalletStatements statement={yearStmt} showOpening periodLabel="كشف حساب كل محفظة خلال السنة" destNames={destNames} />
       </section>
 
       <InvestmentWallets
+        destNames={destNames}
         showOpening
         periodLabel="حركة محافظ الاستثمار خلال السنة"
         wallets={buildInvestmentWallets(inv.rows, inv.dests, ymOf(year, 1), ymOf(year, 12))}

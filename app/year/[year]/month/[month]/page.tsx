@@ -2,10 +2,8 @@ import Link from "next/link";
 import {
   getCategories,
   getIncomeSources,
-  getInvestmentDestinations,
   getMonthExpenses,
   getMonthIncome,
-  getMonthInvestments,
   getInvestmentData,
   getLedger,
   getMonthTotals,
@@ -27,16 +25,13 @@ import { toNum } from "@/lib/format";
 import {
   addExpenseEntry,
   addIncomeEntry,
-  addInvestmentEntry,
   commitExpenseBatch,
   commitIncomeBatch,
   deleteExpenseEntry,
   deleteIncomeEntry,
-  deleteInvestmentEntry,
   deleteTransfer,
   updateExpenseEntry,
   updateIncomeEntry,
-  updateInvestmentEntry,
 } from "@/app/actions";
 
 export const dynamic = "force-dynamic";
@@ -50,17 +45,15 @@ export default async function MonthPage({
   const year = parseInt(yearStr, 10);
   const month = parseInt(monthStr, 10);
 
-  let totals, income, expenses, investments, people, categories, destinations, plan, sources, planned, transfers, ledger, inv;
+  let totals, income, expenses, people, categories, plan, sources, planned, transfers, ledger, inv;
   try {
-    [totals, income, expenses, investments, people, categories, destinations, plan, sources, planned, transfers, ledger, inv] =
+    [totals, income, expenses, people, categories, plan, sources, planned, transfers, ledger, inv] =
       await Promise.all([
         getMonthTotals(year, month),
         getMonthIncome(year, month),
         getMonthExpenses(year, month),
-        getMonthInvestments(year, month),
         getPeople(),
         getCategories(),
-        getInvestmentDestinations(),
         getPlanSummary(),
         getIncomeSources(),
         getPlannedExpenses(),
@@ -74,7 +67,8 @@ export default async function MonthPage({
 
   const peopleOpts = people.filter((p) => p.active).map((p) => ({ id: p.id, name: p.name }));
   const categoryOpts = categories.filter((c) => c.active).map((c) => ({ id: c.id, name: c.name }));
-  const destOpts = destinations.filter((d) => d.active).map((d) => ({ id: d.id, name: d.name, currency: d.currency }));
+  // أسماء المحافظ (للعرض: «وارد من ثاندر» بدل رقم الوجهة)
+  const destNames: Record<number, string> = Object.fromEntries(inv.dests.map((d) => [d.id, d.name]));
 
   const incomeItems: GItem[] = sources
     .filter((s) => s.active)
@@ -116,10 +110,12 @@ export default async function MonthPage({
           statement={buildStatement(ledger.rows, ymOf(year, month), ymOf(year, month), ledger.rates)}
           showOpening
           periodLabel="كشف حساب كل محفظة خلال الشهر (رصيد أول المدة = اللي اترحّل من الشهور اللي قبله)"
+          destNames={destNames}
         />
       </section>
 
       <InvestmentWallets
+        destNames={destNames}
         showOpening
         periodLabel="حركة محافظ الاستثمار خلال الشهر"
         wallets={buildInvestmentWallets(inv.rows, inv.dests, ymOf(year, month), ymOf(year, month)).filter((w) => w.deposits !== 0 || w.withdrawals !== 0 || w.opening !== 0)}
@@ -154,19 +150,7 @@ export default async function MonthPage({
         commitExpense={commitExpenseBatch}
       />
 
-      <MonthSection
-        type="investment"
-        title="الاستثمار"
-        year={year}
-        month={month}
-        entries={investments as unknown as AnyEntry[]}
-        destinations={destOpts}
-        addAction={addInvestmentEntry}
-        updateAction={updateInvestmentEntry}
-        deleteAction={deleteInvestmentEntry}
-      />
-
-      <TransfersSection year={year} month={month} items={transfers} deleteAction={deleteTransfer} />
+      <TransfersSection year={year} month={month} items={transfers} destNames={destNames} deleteAction={deleteTransfer} />
 
       <PlanComparison plan={plan} actual={totals} />
     </div>

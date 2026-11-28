@@ -15,7 +15,6 @@ import { ALL_END, ALL_START, buildInvestmentWallets, buildStatement } from "@/li
 import {
   addExpenseEntry,
   addIncomeEntry,
-  addInvestmentEntry,
   addTransfer,
 } from "./actions";
 
@@ -58,7 +57,6 @@ export default async function HomePage() {
         plannedExpenses={plannedList}
         addIncome={addIncomeEntry}
         addExpense={addExpenseEntry}
-        addInvestment={addInvestmentEntry}
         addTransfer={addTransfer}
         defaultRates={{ SAR: Number(settings.rateSar) || 1, USD: Number(settings.rateUsd) || 1 }}
         wallets={<WalletBalances statement={buildStatement(ledger.rows, ALL_START, ALL_END, ledger.rates)} investments={buildInvestmentWallets(inv.rows, inv.dests, ALL_START, ALL_END)} />}

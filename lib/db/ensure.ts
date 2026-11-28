@@ -21,5 +21,3 @@ export function ensureSchema(): Promise<void> {
   return ready;
 }
 
-// الاسم القديم (متستخدم في أماكن كتير)
-export const ensureTransfersTable = ensureSchema;

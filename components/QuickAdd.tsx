@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import MonthYearPicker, { currentYM } from "@/components/MonthYearPicker";
+import TransferWizard from "@/components/TransferWizard";
 import { cn } from "@/lib/utils";
 import { computeEgp, fmtEgp, toNum } from "@/lib/format";
 import { CURRENCIES, monthName } from "@/lib/constants";
@@ -65,7 +66,6 @@ export default function QuickAdd({
   plannedExpenses,
   addIncome,
   addExpense,
-  addInvestment,
   addTransfer,
   wallets,
   defaultRates,
@@ -77,7 +77,6 @@ export default function QuickAdd({
   plannedExpenses: PlannedExpense[];
   addIncome: ServerAction;
   addExpense: ServerAction;
-  addInvestment: ServerAction;
   addTransfer: ServerAction;
   wallets?: React.ReactNode;
   defaultRates?: { SAR: number; USD: number };
@@ -98,17 +97,6 @@ export default function QuickAdd({
   const [perSel, setPerSel] = useState("");
   const [perNew, setPerNew] = useState("");
   const [desc, setDesc] = useState("");
-  const [destSel, setDestSel] = useState("");
-  const [destNew, setDestNew] = useState("");
-  const [destNewCur, setDestNewCur] = useState("EGP");
-  const [invDir, setInvDir] = useState<"in" | "out">("in");
-  const [invWalletCur, setInvWalletCur] = useState("SAR");
-  const [invWalletAmt, setInvWalletAmt] = useState("");
-  const [invDestAmt, setInvDestAmt] = useState("");
-  const [fromCur, setFromCur] = useState("SAR");
-  const [fromAmt, setFromAmt] = useState("");
-  const [toCur, setToCur] = useState("EGP");
-  const [toAmt, setToAmt] = useState("");
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState<string | null>(null);
 
@@ -121,9 +109,6 @@ export default function QuickAdd({
     setCurrency("EGP"); setOriginal(""); setRate("");
     setIncMode("fixed"); setSourceId(""); setNewSource("");
     setExpMode("new"); setPlannedId(""); setCatSel(""); setCatNew(""); setPerSel(""); setPerNew(""); setDesc("");
-    setDestSel(""); setDestNew(""); setDestNewCur("EGP");
-    setInvDir("in"); setInvWalletCur("SAR"); setInvWalletAmt(""); setInvDestAmt("");
-    setFromCur("SAR"); setFromAmt(""); setToCur("EGP"); setToAmt("");
   }
   function flash(msg: string) {
     setDone(msg);
@@ -148,71 +133,6 @@ export default function QuickAdd({
       return [cat, per].filter(Boolean).join(" — ") || "—";
     }
     return "—";
-  }
-
-  // ===== الاستثمار: وجهة + اتجاه (إيداع/سحب) + مبلغ خرج ومبلغ وصل =====
-  const destChosen = destSel !== "" && (destSel !== NEW || destNew.trim() !== "");
-  const destObj = destinations.find((o) => String(o.id) === destSel);
-  const destCur = destSel === NEW ? destNewCur : destObj?.currency ?? "EGP";
-  const destName = destSel === NEW ? destNew.trim() : destObj?.name ?? "—";
-  const sameCur = destCur === invWalletCur;
-  const rateOf = (c: string) => (c === "EGP" ? 1 : defaultRates?.[c as "SAR" | "USD"] ?? 1);
-  // تقدير المبلغ على جهة الوجهة من الأسعار الافتراضية (بيظهر كاقتراح بس)
-  const invEstimate = Math.round(((toNum(invWalletAmt) * rateOf(invWalletCur)) / rateOf(destCur)) * 100) / 100;
-  const invDestEff = sameCur ? toNum(invWalletAmt) : toNum(invDestAmt);
-  const invReady = toNum(invWalletAmt) > 0 && invDestEff > 0;
-  const invRate = !sameCur && toNum(invWalletAmt) > 0 && toNum(invDestAmt) > 0 ? toNum(invDestAmt) / toNum(invWalletAmt) : 0;
-  const walletWord = invDir === "in" ? "خرج من" : "وصل لـ";
-  const fmtRate = (r: number) => (Math.round(r * 10000) / 10000).toString();
-  // r = كام وحدة من عملة الوجهة بتقابل وحدة من عملة المحفظة. نعرضه من جهة العملة الأغلى عشان يتقري طبيعي
-  const showRate = (r: number, wallet: string, dest: string) =>
-    r >= 1 ? `1 ${wallet} = ${fmtRate(r)} ${dest}` : `1 ${dest} = ${fmtRate(1 / r)} ${wallet}`;
-
-  async function submitInvestment() {
-    const fd = new FormData();
-    fd.set("year", period.slice(0, 4));
-    fd.set("month", String(parseInt(period.slice(5, 7), 10)));
-    fd.set("occurredOn", period + "-01");
-    fd.set("direction", invDir);
-    fd.set("currency", invWalletCur);
-    fd.set("originalAmount", invWalletAmt);
-    // سعر الجنيه لعملة المحفظة: لو الوجهة بالجنيه نحسبه من المبلغين الفعليين، وإلا السعر الافتراضي
-    if (invWalletCur !== "EGP" && destCur === "EGP" && toNum(invDestAmt) > 0 && toNum(invWalletAmt) > 0) {
-      fd.set("rate", String(toNum(invDestAmt) / toNum(invWalletAmt)));
-    }
-    if (!sameCur) fd.set("destAmount", invDestAmt);
-    fd.set("label", desc);
-    if (destSel === NEW) { fd.set("destinationNew", destNew.trim()); fd.set("destinationNewCurrency", destNewCur); }
-    else if (destSel) fd.set("destinationId", destSel);
-    setSaving(true);
-    try {
-      await addInvestment(fd);
-      startOver();
-      flash(invDir === "in" ? "تم تسجيل الإيداع في الاستثمار ✓" : "تم تسجيل السحب من الاستثمار ✓");
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  const trRate = toNum(fromAmt) > 0 && toNum(toAmt) > 0 ? toNum(toAmt) / toNum(fromAmt) : 0;
-  const trReady = toNum(fromAmt) > 0 && toNum(toAmt) > 0 && fromCur !== toCur;
-
-  async function submitTransfer() {
-    const fd = new FormData();
-    fd.set("year", period.slice(0, 4));
-    fd.set("month", String(parseInt(period.slice(5, 7), 10)));
-    fd.set("fromCurrency", fromCur);
-    fd.set("fromAmount", fromAmt);
-    fd.set("toCurrency", toCur);
-    fd.set("toAmount", toAmt);
-    setSaving(true);
-    try {
-      await addTransfer(fd);
-      startOver();
-      flash("تم تسجيل التحويل ✓");
-    } finally {
-      setSaving(false);
-    }
   }
 
   async function onSubmit() {
@@ -413,181 +333,17 @@ export default function QuickAdd({
           </div>
         </div>
       )}
-      {/* ===== استثمار: وجهة + اتجاه ===== */}
-      {type === "investment" && step === 3 && (
-        <div className="flex flex-col gap-2">
-          <StepTitle n={3}>وجهة الاستثمار</StepTitle>
-          <div className="flex flex-col gap-3 ps-8">
-            <div className="inline-flex w-fit rounded-md border p-0.5">
-              {([["in", "إيداع في الوجهة"], ["out", "سحب من الوجهة"]] as const).map(([v, label]) => (
-                <button key={v} type="button" onClick={() => setInvDir(v)} className={cn("rounded px-3 py-1.5 text-sm font-medium transition", invDir === v ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}>
-                  {label}
-                </button>
-              ))}
-            </div>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label className="text-xs text-muted-foreground">الوجهة (محفظة الاستثمار)</Label>
-                <NativeSelect value={destSel} onChange={(e) => setDestSel(e.target.value)}>
-                  <NativeSelectOption value="">— اختر الوجهة —</NativeSelectOption>
-                  {destinations.map((o) => <NativeSelectOption key={o.id} value={String(o.id)}>{o.name} ({o.currency})</NativeSelectOption>)}
-                  <NativeSelectOption value={NEW}>+ وجهة جديدة</NativeSelectOption>
-                </NativeSelect>
-              </div>
-              {destSel === NEW && (
-                <>
-                  <div className="space-y-1.5">
-                    <Label className="text-xs text-muted-foreground">اسم الوجهة الجديدة</Label>
-                    <Input value={destNew} onChange={(e) => setDestNew(e.target.value)} placeholder="مثلاً: ثاندر" />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label className="text-xs text-muted-foreground">عملة الوجهة</Label>
-                    <NativeSelect value={destNewCur} onChange={(e) => setDestNewCur(e.target.value)}>
-                      {CURRENCIES.map((c) => <NativeSelectOption key={c.code} value={c.code}>{c.label}</NativeSelectOption>)}
-                    </NativeSelect>
-                  </div>
-                </>
-              )}
-              <div className="space-y-1.5 sm:col-span-2">
-                <Label className="text-xs text-muted-foreground">الوصف (اختياري)</Label>
-                <Input value={desc} onChange={(e) => setDesc(e.target.value)} />
-              </div>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              {invDir === "in"
-                ? "الإيداع بينقص من محفظة الصرف وبيزوّد رصيد الوجهة — مش مصروف."
-                : "السحب بينقص من رصيد الوجهة وبيزوّد محفظة الصرف (مثلاً دولار البيت ← محفظة الجنيه وقت الزنقة)."}
-            </p>
-            <div><Button type="button" disabled={!destChosen} onClick={() => setStep(4)}>التالي ←</Button></div>
-          </div>
-        </div>
-      )}
-      {type === "investment" && step > 3 && <Summary label={invDir === "in" ? "إيداع في" : "سحب من"} value={`${destName} (${destCur})`} onEdit={() => setStep(3)} />}
-
-      {/* ===== استثمار: المبلغين ===== */}
-      {type === "investment" && step === 4 && (
-        <div className="flex flex-col gap-2">
-          <StepTitle n={4}>المبلغ</StepTitle>
-          <div className="ps-8">
-            <div className="flex flex-col gap-4 rounded-lg border bg-muted/30 p-4">
-              {/* جهة محفظة الصرف */}
-              <div>
-                <p className="mb-1.5 text-sm font-semibold">
-                  {invDir === "in" ? "المبلغ اللي خرج من محفظتك" : "المبلغ اللي وصل لمحفظتك"}
-                </p>
-                <div className="grid max-w-md grid-cols-2 gap-3">
-                  <div className="space-y-1.5">
-                    <Label className="text-xs text-muted-foreground">المبلغ</Label>
-                    <Input type="text" inputMode="decimal" autoFocus value={invWalletAmt} onChange={(e) => setInvWalletAmt(e.target.value)} />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label className="text-xs text-muted-foreground">{walletWord === "خرج من" ? "من محفظة" : "لمحفظة"}</Label>
-                    <NativeSelect value={invWalletCur} onChange={(e) => setInvWalletCur(e.target.value)}>
-                      {CURRENCIES.map((c) => <NativeSelectOption key={c.code} value={c.code}>{c.label}</NativeSelectOption>)}
-                    </NativeSelect>
-                  </div>
-                </div>
-              </div>
-
-              {/* جهة الوجهة */}
-              {sameCur ? (
-                <p className="text-xs text-muted-foreground">نفس العملة ({destCur}) فالمبلغ على جهة {destName} هو نفس المبلغ.</p>
-              ) : (
-                <div>
-                  <p className="mb-1.5 text-sm font-semibold">
-                    {invDir === "in" ? "المبلغ اللي وصل للوجهة" : "المبلغ اللي خرج من الوجهة"}: <bdi>{destName}</bdi> (<bdi>{destCur}</bdi>)
-                  </p>
-                  <div className="grid max-w-md grid-cols-2 gap-3">
-                    <div className="space-y-1.5">
-                      <Label className="text-xs text-muted-foreground">المبلغ بـ {destCur}</Label>
-                      <Input type="text" inputMode="decimal" value={invDestAmt} placeholder={invEstimate > 0 ? String(invEstimate) : ""} onChange={(e) => setInvDestAmt(e.target.value)} />
-                    </div>
-                    {invEstimate > 0 && (
-                      <div className="flex items-end">
-                        <Button type="button" variant="outline" size="sm" onClick={() => setInvDestAmt(String(invEstimate))}>
-                          استخدم التقدير ({invEstimate})
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                  <p className="mt-1 text-xs text-muted-foreground">اكتب المبلغ الفعلي اللي استلمته. التقدير من سعر الإعدادات بس.</p>
-                </div>
-              )}
-
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-sm text-muted-foreground">
-                  {sameCur ? "نفس العملة" : "سعر التحويل الفعلي: "}
-                  {!sameCur && (
-                    <span dir="ltr" className={cn("inline-block text-base font-bold tabular-nums", m.text)}>
-                      {invRate ? showRate(invRate, invWalletCur, destCur) : "—"}
-                    </span>
-                  )}
-                </span>
-                <Button type="button" onClick={submitInvestment} disabled={saving || !invReady} className={cn(m.submit)}>
-                  {saving ? "جارٍ الحفظ..." : invDir === "in" ? "+ تسجيل الإيداع" : "+ تسجيل السحب"}
-                </Button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ===== تحويل بين عملتين ===== */}
-      {type === "transfer" && step === 3 && (
-        <div className="flex flex-col gap-2">
-          <StepTitle n={3}>المبلغ اللي خرج</StepTitle>
-          <div className="ps-8">
-            <div className="grid max-w-md grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label className="text-xs text-muted-foreground">المبلغ</Label>
-                <Input type="text" inputMode="decimal" autoFocus value={fromAmt} onChange={(e) => setFromAmt(e.target.value)} />
-              </div>
-              <div className="space-y-1.5">
-                <Label className="text-xs text-muted-foreground">العملة</Label>
-                <NativeSelect value={fromCur} onChange={(e) => setFromCur(e.target.value)}>
-                  {CURRENCIES.map((c) => <NativeSelectOption key={c.code} value={c.code}>{c.label}</NativeSelectOption>)}
-                </NativeSelect>
-              </div>
-            </div>
-            <p className="mt-1.5 text-xs text-muted-foreground">اللي اتخصم من رصيدك (مثلاً بالريال).</p>
-            <div className="mt-3"><Button type="button" disabled={toNum(fromAmt) <= 0} onClick={() => setStep(4)}>التالي ←</Button></div>
-          </div>
-        </div>
-      )}
-      {type === "transfer" && step > 3 && <Summary label="خرج" value={`${fromAmt} ${fromCur}`} onEdit={() => setStep(3)} />}
-
-      {type === "transfer" && step === 4 && (
-        <div className="flex flex-col gap-2">
-          <StepTitle n={4}>المبلغ اللي وصل</StepTitle>
-          <div className="ps-8">
-            <div className="flex flex-col gap-3 rounded-lg border bg-muted/30 p-4">
-              <div className="grid max-w-md grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <Label className="text-xs text-muted-foreground">المبلغ</Label>
-                  <Input type="text" inputMode="decimal" autoFocus value={toAmt} onChange={(e) => setToAmt(e.target.value)} />
-                </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs text-muted-foreground">العملة</Label>
-                  <NativeSelect value={toCur} onChange={(e) => setToCur(e.target.value)}>
-                    {CURRENCIES.map((c) => <NativeSelectOption key={c.code} value={c.code}>{c.label}</NativeSelectOption>)}
-                  </NativeSelect>
-                </div>
-              </div>
-              {fromCur === toCur && <p className="text-xs text-rose-600">لازم العملتين تكون مختلفة.</p>}
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-sm text-muted-foreground">
-                  سعر التحويل الفعلي:{" "}
-                  <span className={cn("text-base font-bold tabular-nums", m.text)}>
-                    {trRate ? (trRate >= 1 ? `1 ${fromCur} = ${(Math.round(trRate * 10000) / 10000).toString()} ${toCur}` : `1 ${toCur} = ${(Math.round((1 / trRate) * 10000) / 10000).toString()} ${fromCur}`) : "—"}
-                  </span>
-                </span>
-                <Button type="button" onClick={submitTransfer} disabled={saving || !trReady} className={cn(m.submit)}>
-                  {saving ? "جارٍ الحفظ..." : "+ تسجيل التحويل"}
-                </Button>
-              </div>
-            </div>
-          </div>
-        </div>
+      {/* ===== تحويل / استثمار: من محفظة إلى محفظة ===== */}
+      {(type === "transfer" || type === "investment") && step >= 3 && (
+        <TransferWizard
+          key={type}
+          mode={type === "investment" ? "invest" : "transfer"}
+          period={period}
+          destinations={destinations}
+          addTransfer={addTransfer}
+          tone={{ text: m.text, submit: m.submit }}
+          onDone={(msg) => { startOver(); flash(msg); }}
+        />
       )}
     </Card>
   );

@@ -5,10 +5,9 @@ import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import * as s from "@/lib/db/schema";
 import { computeEgp, toNum } from "@/lib/format";
-import { ensureTransfersTable } from "@/lib/db/ensure";
 import { getSettings } from "@/lib/queries";
 import { ensureSchema } from "@/lib/db/ensure";
-import { deriveInvestment } from "@/lib/investment";
+import { invRef, parseRef } from "@/lib/wallets";
 import {
   DEFAULT_CATEGORIES,
   DEFAULT_INCOME_SOURCES,
@@ -412,93 +411,40 @@ export async function deleteExpenseEntry(fd: FormData) {
   revalidateMonth(year, month);
 }
 
-// ---------- عمليات الاستثمار (إيداع في وجهة أو سحب منها) ----------
-// بتجمّع كل حقول الحركة: الاتجاه، المبلغ على جهة المحفظة، والمبلغ على جهة الوجهة بعملتها
-async function investmentFields(fd: FormData) {
-  await ensureSchema();
-  const db = getDb();
-  const currency = str(fd, "currency") || "EGP";
-  const original = num(fd, "originalAmount");
-  const rate = await resolveRate(currency, num(fd, "rate"));
-  const direction = str(fd, "direction") === "out" ? ("out" as const) : ("in" as const);
-
-  let destinationId = intOrNull(fd, "destinationId");
-  if (!destinationId && str(fd, "destinationNew")) {
-    destinationId = await findOrCreateDestination(str(fd, "destinationNew"), str(fd, "destinationNewCurrency") || "EGP");
-  }
-  let destCurrency: string | null = null;
-  if (destinationId) {
-    const d = await db.select({ currency: s.investmentDestinations.currency }).from(s.investmentDestinations).where(eq(s.investmentDestinations.id, destinationId)).limit(1);
-    destCurrency = d[0]?.currency ?? currency;
-  }
-  const st = await getSettings();
-  const derived = deriveInvestment({
-    direction,
-    walletCurrency: currency,
-    walletAmount: original,
-    walletRate: rate,
-    destCurrency,
-    destAmountGiven: num(fd, "destAmount"),
-    rates: { EGP: 1, SAR: toNum(st.rateSar) || 1, USD: toNum(st.rateUsd) || 1 },
-  });
-  return {
-    destinationId,
-    label: str(fd, "label"),
-    currency,
-    originalAmount: String(original),
-    rate: String(rate),
-    amountEgp: String(derived.amountEgp),
-    direction: derived.direction,
-    destCurrency: derived.destCurrency,
-    destAmount: derived.destAmount === null ? null : String(derived.destAmount),
-    occurredOn: dateOrNull(fd, "occurredOn"),
-    note: str(fd, "note"),
-  };
-}
-
-export async function addInvestmentEntry(fd: FormData) {
-  const year = parseInt(str(fd, "year"), 10);
-  const month = parseInt(str(fd, "month"), 10);
-  const fields = await investmentFields(fd);
-  await ensureYear(year);
-  await getDb().insert(s.investmentEntries).values({ year, month, ...fields });
-  revalidateMonth(year, month);
-  revalidatePath("/years");
-}
-export async function updateInvestmentEntry(fd: FormData) {
-  const id = intOrNull(fd, "id");
-  if (!id) return;
-  const year = parseInt(str(fd, "year"), 10);
-  const month = parseInt(str(fd, "month"), 10);
-  const fields = await investmentFields(fd);
-  await getDb().update(s.investmentEntries).set(fields).where(eq(s.investmentEntries.id, id));
-  revalidateMonth(year, month);
-  revalidatePath("/years");
-}
-export async function deleteInvestmentEntry(fd: FormData) {
-  const id = intOrNull(fd, "id");
-  const year = parseInt(str(fd, "year"), 10);
-  const month = parseInt(str(fd, "month"), 10);
-  if (id) await getDb().delete(s.investmentEntries).where(eq(s.investmentEntries.id, id));
-  revalidateMonth(year, month);
-}
-
 // ---------- التحويلات بين العملات (مش دخل ولا مصروف) ----------
 export async function addTransfer(fd: FormData) {
   const year = parseInt(str(fd, "year"), 10);
   const month = parseInt(str(fd, "month"), 10);
-  const fromCurrency = str(fd, "fromCurrency");
-  const toCurrency = str(fd, "toCurrency");
   const fromAmount = num(fd, "fromAmount");
-  const toAmount = num(fd, "toAmount");
+  let toAmount = num(fd, "toAmount");
   if (!Number.isFinite(year) || !Number.isFinite(month)) return;
-  if (!fromCurrency || !toCurrency || fromCurrency === toCurrency) return;
-  if (fromAmount <= 0 || toAmount <= 0) return;
-  await ensureTransfersTable();
+  if (fromAmount <= 0) return;
+  await ensureSchema();
+  const db = getDb();
+
+  // المحفظة الوجهة ممكن تكون وجهة استثمار جديدة بتتعمل هنا بعملتها
+  let toWallet = str(fd, "toWallet");
+  if (toWallet === "inv:new") {
+    const id = await findOrCreateDestination(str(fd, "newDestName"), str(fd, "newDestCurrency") || "EGP");
+    if (!id) return;
+    toWallet = invRef(id);
+  }
+  const fromWallet = str(fd, "fromWallet");
+  if (!fromWallet || !toWallet || fromWallet === toWallet) return;
+
+  // عملة كل محفظة بتتحدد من المحفظة نفسها (مش من اللي العميل بعته)
+  const fromCurrency = await walletCurrency(db, fromWallet);
+  const toCurrency = await walletCurrency(db, toWallet);
+  if (!fromCurrency || !toCurrency) return;
+  if (fromCurrency === toCurrency) toAmount = fromAmount; // نفس العملة: المبلغين زي بعض
+  if (toAmount <= 0) return;
+
   await ensureYear(year);
-  await getDb().insert(s.transfers).values({
+  await db.insert(s.transfers).values({
     year,
     month,
+    fromWallet,
+    toWallet,
     fromCurrency,
     fromAmount: String(fromAmount),
     toCurrency,
@@ -509,11 +455,21 @@ export async function addTransfer(fd: FormData) {
   revalidateMonth(year, month);
   revalidatePath("/years");
 }
+
+// عملة المحفظة: محفظة الصرف من اسمها، ومحفظة الاستثمار من وجهتها
+async function walletCurrency(db: ReturnType<typeof getDb>, ref: string): Promise<string | null> {
+  const r = parseRef(ref);
+  if (!r) return null;
+  if (r.kind === "cur") return ["EGP", "SAR", "USD"].includes(r.currency) ? r.currency : null;
+  if (r.destId === null) return null; // "استثمار بدون وجهة" قديم: مش بيتختار في تحويل جديد
+  const d = await db.select({ currency: s.investmentDestinations.currency }).from(s.investmentDestinations).where(eq(s.investmentDestinations.id, r.destId)).limit(1);
+  return d[0]?.currency ?? null;
+}
 export async function deleteTransfer(fd: FormData) {
   const id = intOrNull(fd, "id");
   const year = parseInt(str(fd, "year"), 10);
   const month = parseInt(str(fd, "month"), 10);
-  await ensureTransfersTable();
+  await ensureSchema();
   if (id) await getDb().delete(s.transfers).where(eq(s.transfers.id, id));
   revalidateMonth(year, month);
   revalidatePath("/years");

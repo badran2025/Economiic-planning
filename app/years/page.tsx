@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getInvestmentData, getLedger, getYearsWithTotals } from "@/lib/queries";
+import { getInvestmentData, getLedger, getYears } from "@/lib/queries";
 import { InvestmentWallets } from "@/components/InvestmentWallets";
 import { WalletStatements, WalletStrip } from "@/components/WalletStatements";
 import { SetupNotice } from "@/components/SetupNotice";
@@ -14,12 +14,13 @@ export const dynamic = "force-dynamic";
 export default async function YearsPage() {
   let years, ledger, inv;
   try {
-    [years, ledger, inv] = await Promise.all([getYearsWithTotals(), getLedger(), getInvestmentData()]);
+    [years, ledger, inv] = await Promise.all([getYears(), getLedger(), getInvestmentData()]);
   } catch (e) {
     return <SetupNotice detail={e instanceof Error ? e.message : String(e)} />;
   }
 
   const nextYear = new Date().getFullYear();
+  const destNames: Record<number, string> = Object.fromEntries(inv.dests.map((d) => [d.id, d.name]));
   const all = buildStatement(ledger.rows, ALL_START, ALL_END, ledger.rates);
 
   return (
@@ -29,10 +30,10 @@ export default async function YearsPage() {
         <p className="mb-4 mt-1 text-sm text-muted-foreground">
           كل محفظة (عملة) ليها كشف حسابها لوحدها: بيدخلها دخل ووارد من تحويل، وبيطلع منها مصروفات واستثمار وتحويل.
         </p>
-        <WalletStatements statement={all} periodLabel="من أول حركة لحد دلوقتي" />
+        <WalletStatements statement={all} periodLabel="من أول حركة لحد دلوقتي" destNames={destNames} />
       </section>
 
-      <InvestmentWallets wallets={buildInvestmentWallets(inv.rows, inv.dests, ALL_START, ALL_END)} />
+      <InvestmentWallets destNames={destNames} wallets={buildInvestmentWallets(inv.rows, inv.dests, ALL_START, ALL_END)} />
 
       <section>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
@@ -53,14 +54,14 @@ export default async function YearsPage() {
           </Card>
         ) : (
           <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3">
-            {years.map((y) => (
-              <Link key={y.year} href={`/year/${y.year}`} className="block">
+            {years.map((year) => (
+              <Link key={year} href={`/year/${year}`} className="block">
                 <Card className="gap-3 p-5 transition-all hover:border-foreground/20 hover:shadow-md">
                   <div className="flex items-baseline justify-between">
-                    <span className="text-2xl font-extrabold tabular-nums">{y.year}</span>
+                    <span className="text-2xl font-extrabold tabular-nums">{year}</span>
                     <span className="text-xs text-muted-foreground">عرض الشهور ←</span>
                   </div>
-                  <WalletStrip statement={buildStatement(ledger.rows, ymOf(y.year, 1), ymOf(y.year, 12), ledger.rates)} />
+                  <WalletStrip statement={buildStatement(ledger.rows, ymOf(year, 1), ymOf(year, 12), ledger.rates)} />
                 </Card>
               </Link>
             ))}

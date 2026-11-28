@@ -1,7 +1,7 @@
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { fmtEgp, fmtNumber } from "@/lib/format";
-import type { CurrencyStatement, InvWallet, Statement } from "@/lib/wallets";
+import { walletLabel, type CurrencyStatement, type InvWallet, type Statement } from "@/lib/wallets";
 
 const NAMES: Record<string, string> = { EGP: "محفظة الجنيه", SAR: "محفظة الريال", USD: "محفظة الدولار" };
 
@@ -18,7 +18,10 @@ function Row({ label, value, sign, tone }: { label: string; value: number; sign:
   );
 }
 
-function WalletCard({ st, showOpening }: { st: CurrencyStatement; showOpening: boolean }) {
+function WalletCard({ st, showOpening, destNames }: { st: CurrencyStatement; showOpening: boolean; destNames: Record<number, string> }) {
+  // الوارد والصادر مفصّلين حسب الطرف التاني: كل فلوس جاية من فين ورايحة فين
+  const incoming = st.details.filter((d) => d.kind === "tin" || d.kind === "iout");
+  const outgoing = st.details.filter((d) => d.kind === "tout" || d.kind === "investment");
   return (
     <Card className="gap-3 p-4">
       <div className="flex items-baseline justify-between gap-2">
@@ -33,12 +36,14 @@ function WalletCard({ st, showOpening }: { st: CurrencyStatement; showOpening: b
             <span dir="ltr" className="font-semibold tabular-nums">{n(st.opening)}</span>
           </div>
         )}
-        <Row label="دخل" value={st.income} sign="+" tone="text-emerald-600 dark:text-emerald-400" />
-        {st.fromInvestment !== 0 && <Row label="وارد من سحب استثمار" value={st.fromInvestment} sign="+" tone="text-blue-600 dark:text-blue-400" />}
-        {st.transferIn !== 0 && <Row label="وارد من تحويل" value={st.transferIn} sign="+" tone="text-amber-600 dark:text-amber-400" />}
-        <Row label="مصروفات" value={st.expenses} sign="−" tone="text-rose-600 dark:text-rose-400" />
-        {st.investment !== 0 && <Row label="محوّل لاستثمار" value={st.investment} sign="−" tone="text-blue-600 dark:text-blue-400" />}
-        {st.transferOut !== 0 && <Row label="محوّل لعملة أخرى" value={st.transferOut} sign="−" tone="text-amber-600 dark:text-amber-400" />}
+        {st.income !== 0 && <Row label="دخل" value={st.income} sign="+" tone="text-emerald-600 dark:text-emerald-400" />}
+        {incoming.map((d) => (
+          <Row key={`i-${d.kind}-${d.peer}`} label={`وارد من ${walletLabel(d.peer, destNames)}`} value={d.amount} sign="+" tone={d.kind === "iout" ? "text-blue-600 dark:text-blue-400" : "text-amber-600 dark:text-amber-400"} />
+        ))}
+        {st.expenses !== 0 && <Row label="مصروفات" value={st.expenses} sign="−" tone="text-rose-600 dark:text-rose-400" />}
+        {outgoing.map((d) => (
+          <Row key={`o-${d.kind}-${d.peer}`} label={`محوّل إلى ${walletLabel(d.peer, destNames)}`} value={d.amount} sign="−" tone={d.kind === "investment" ? "text-blue-600 dark:text-blue-400" : "text-amber-600 dark:text-amber-400"} />
+        ))}
       </div>
 
       <div className="flex items-center justify-between gap-2 border-t pt-2">
@@ -56,10 +61,12 @@ export function WalletStatements({
   statement,
   periodLabel,
   showOpening = false,
+  destNames = {},
 }: {
   statement: Statement;
   periodLabel?: string;
   showOpening?: boolean;
+  destNames?: Record<number, string>;
 }) {
   const cols = statement.currencies.length >= 3 ? "lg:grid-cols-3" : "";
   return (
@@ -67,7 +74,7 @@ export function WalletStatements({
       {periodLabel && <p className="text-sm text-muted-foreground">{periodLabel}</p>}
       <div className={cn("grid grid-cols-1 gap-3 sm:grid-cols-2", cols)}>
         {statement.currencies.map((st) => (
-          <WalletCard key={st.currency} st={st} showOpening={showOpening} />
+          <WalletCard key={st.currency} st={st} showOpening={showOpening} destNames={destNames} />
         ))}
       </div>
       {statement.hasForeign && (

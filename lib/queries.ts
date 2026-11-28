@@ -3,9 +3,9 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import { getDb } from "./db";
 import * as s from "./db/schema";
 import { toNum } from "./format";
-import { ensureSchema, ensureTransfersTable } from "./db/ensure";
+import { ensureSchema } from "./db/ensure";
 import { loadInvestmentRows, loadLedgerRows } from "./ledger";
-import { ALL_END, ALL_START, buildInvestmentWallets, type InvDestInfo, type InvRow, type LedgerRow, type Rates } from "./wallets";
+import { ALL_END, ALL_START, buildInvestmentWallets, parseRef, transferValueEgp, type InvDestInfo, type InvRow, type LedgerRow, type Rates } from "./wallets";
 
 export type Totals = {
   income: number;
@@ -33,117 +33,51 @@ export async function getSettings() {
   return again[0];
 }
 
-// ---------- الإجماليات العامة ----------
-async function sumTable(table: typeof s.incomeEntries | typeof s.expenseEntries | typeof s.investmentEntries) {
+// ---------- السنين ----------
+// السنين المضافة + أي سنة فيها حركات (دخل أو مصروف أو تحويل)
+export async function getYears(): Promise<number[]> {
+  await ensureSchema();
   const db = getDb();
-  const r = await db
-    .select({ total: sql<string>`coalesce(sum(${table.amountEgp}), 0)` })
-    .from(table);
-  return toNum(r[0]?.total);
-}
-
-export async function getGrandTotals(): Promise<Totals> {
-  const [income, expenses, investment] = await Promise.all([
-    sumTable(s.incomeEntries),
-    sumTable(s.expenseEntries),
-    sumTable(s.investmentEntries),
+  const [declared, inc, exp, tr] = await Promise.all([
+    db.select({ y: s.years.year }).from(s.years),
+    db.selectDistinct({ y: s.incomeEntries.year }).from(s.incomeEntries),
+    db.selectDistinct({ y: s.expenseEntries.year }).from(s.expenseEntries),
+    db.selectDistinct({ y: s.transfers.year }).from(s.transfers),
   ]);
-  return mkTotals(income, expenses, investment);
+  const set = new Set<number>();
+  for (const list of [declared, inc, exp, tr]) for (const r of list) set.add(r.y);
+  return [...set].sort((a, b) => b - a);
 }
 
-// ---------- السنوات ----------
-async function groupByYear(table: typeof s.incomeEntries | typeof s.expenseEntries | typeof s.investmentEntries) {
-  const db = getDb();
-  const rows = await db
-    .select({ year: table.year, total: sql<string>`coalesce(sum(${table.amountEgp}), 0)` })
-    .from(table)
-    .groupBy(table.year);
-  const map = new Map<number, number>();
-  for (const r of rows) map.set(r.year, toNum(r.total));
-  return map;
-}
-
-export async function getYearsWithTotals(): Promise<(Totals & { year: number })[]> {
-  const db = getDb();
-  const [inc, exp, inv, declared] = await Promise.all([
-    groupByYear(s.incomeEntries),
-    groupByYear(s.expenseEntries),
-    groupByYear(s.investmentEntries),
-    db.select().from(s.years),
-  ]);
-  const yearSet = new Set<number>();
-  for (const y of declared) yearSet.add(y.year);
-  for (const m of [inc, exp, inv]) for (const k of m.keys()) yearSet.add(k);
-  const list = [...yearSet].sort((a, b) => b - a).map((year) => ({
-    year,
-    ...mkTotals(inc.get(year) ?? 0, exp.get(year) ?? 0, inv.get(year) ?? 0),
-  }));
-  return list;
-}
-
-export async function getYearTotals(year: number): Promise<Totals> {
-  const db = getDb();
-  const one = async (
-    table: typeof s.incomeEntries | typeof s.expenseEntries | typeof s.investmentEntries
-  ) => {
-    const r = await db
-      .select({ total: sql<string>`coalesce(sum(${table.amountEgp}), 0)` })
-      .from(table)
-      .where(eq(table.year, year));
-    return toNum(r[0]?.total);
-  };
-  const [income, expenses, investment] = await Promise.all([
-    one(s.incomeEntries),
-    one(s.expenseEntries),
-    one(s.investmentEntries),
-  ]);
-  return mkTotals(income, expenses, investment);
-}
-
-// ---------- الشهور داخل سنة ----------
-async function groupByMonth(
-  table: typeof s.incomeEntries | typeof s.expenseEntries | typeof s.investmentEntries,
-  year: number
-) {
-  const db = getDb();
-  const rows = await db
-    .select({ month: table.month, total: sql<string>`coalesce(sum(${table.amountEgp}), 0)` })
-    .from(table)
-    .where(eq(table.year, year))
-    .groupBy(table.month);
-  const map = new Map<number, number>();
-  for (const r of rows) map.set(r.month, toNum(r.total));
-  return map;
-}
-
-export async function getMonthlyTotals(year: number): Promise<(Totals & { month: number })[]> {
-  const [inc, exp, inv] = await Promise.all([
-    groupByMonth(s.incomeEntries, year),
-    groupByMonth(s.expenseEntries, year),
-    groupByMonth(s.investmentEntries, year),
-  ]);
-  return Array.from({ length: 12 }, (_, i) => {
-    const month = i + 1;
-    return { month, ...mkTotals(inc.get(month) ?? 0, exp.get(month) ?? 0, inv.get(month) ?? 0) };
-  });
-}
-
+// ---------- إجماليات الشهر (للمقارنة بالخطة) ----------
+// الدخل والمصروفات بالمعادل بالجنيه (بسعر وقت الإدخال)، والاستثمار = صافي اللي اتحوّل لمحافظ الاستثمار
 export async function getMonthTotals(year: number, month: number): Promise<Totals> {
+  await ensureSchema();
   const db = getDb();
-  const one = async (
-    table: typeof s.incomeEntries | typeof s.expenseEntries | typeof s.investmentEntries
-  ) => {
+  const one = async (table: typeof s.incomeEntries | typeof s.expenseEntries) => {
     const r = await db
       .select({ total: sql<string>`coalesce(sum(${table.amountEgp}), 0)` })
       .from(table)
       .where(and(eq(table.year, year), eq(table.month, month)));
     return toNum(r[0]?.total);
   };
-  const [income, expenses, investment] = await Promise.all([
+  const [income, expenses, trs, rates] = await Promise.all([
     one(s.incomeEntries),
     one(s.expenseEntries),
-    one(s.investmentEntries),
+    db.select().from(s.transfers).where(and(eq(s.transfers.year, year), eq(s.transfers.month, month))),
+    getRates(),
   ]);
+  let investment = 0;
+  for (const t of trs) {
+    const a = parseRef(t.fromWallet)?.kind;
+    const b = parseRef(t.toWallet)?.kind;
+    const v = transferValueEgp(
+      { fromCurrency: t.fromCurrency, toCurrency: t.toCurrency, fromAmount: toNum(t.fromAmount), toAmount: toNum(t.toAmount) },
+      rates
+    );
+    if (a === "cur" && b === "inv") investment += v; // إيداع في الاستثمار
+    else if (a === "inv" && b === "cur") investment -= v; // سحب منه
+  }
   return mkTotals(income, expenses, investment);
 }
 
@@ -204,37 +138,6 @@ export async function getMonthExpenses(year: number, month: number) {
     .orderBy(asc(s.expenseEntries.occurredOn), asc(s.expenseEntries.id));
 }
 
-export async function getMonthInvestments(year: number, month: number) {
-  await ensureSchema();
-  const db = getDb();
-  return db
-    .select({
-      id: s.investmentEntries.id,
-      year: s.investmentEntries.year,
-      month: s.investmentEntries.month,
-      destinationId: s.investmentEntries.destinationId,
-      label: s.investmentEntries.label,
-      currency: s.investmentEntries.currency,
-      originalAmount: s.investmentEntries.originalAmount,
-      rate: s.investmentEntries.rate,
-      amountEgp: s.investmentEntries.amountEgp,
-      occurredOn: s.investmentEntries.occurredOn,
-      note: s.investmentEntries.note,
-      direction: s.investmentEntries.direction,
-      destCurrency: s.investmentEntries.destCurrency,
-      destAmount: s.investmentEntries.destAmount,
-      destinationName: s.investmentDestinations.name,
-      destinationCurrency: s.investmentDestinations.currency,
-    })
-    .from(s.investmentEntries)
-    .leftJoin(
-      s.investmentDestinations,
-      eq(s.investmentEntries.destinationId, s.investmentDestinations.id)
-    )
-    .where(and(eq(s.investmentEntries.year, year), eq(s.investmentEntries.month, month)))
-    .orderBy(asc(s.investmentEntries.occurredOn), asc(s.investmentEntries.id));
-}
-
 // ---------- الخطة (الثابتة) للمقارنة ----------
 export type PlanSummary = {
   plannedIncome: number;
@@ -282,14 +185,16 @@ export async function getInvestmentProgress() {
 }
 
 // ---------- دفتر الحركات (لكشف حساب كل محفظة) ----------
-// كل الحركات مجمّعة (عملة × سنة × شهر) + أسعار التقدير، وبنبني منها كشف الحساب لأي فترة
+// كل الحركات مجمّعة + أسعار التقدير، وبنبني منها كشف الحساب لأي فترة
 export async function getLedger(): Promise<{ rows: LedgerRow[]; rates: Rates }> {
   await ensureSchema();
-  const [rows, settings] = await Promise.all([loadLedgerRows(getDb()), getSettings()]);
-  return {
-    rows,
-    rates: { EGP: 1, SAR: toNum(settings.rateSar) || 1, USD: toNum(settings.rateUsd) || 1 },
-  };
+  const [rows, rates] = await Promise.all([loadLedgerRows(getDb()), getRates()]);
+  return { rows, rates };
+}
+
+export async function getRates(): Promise<Rates> {
+  const st = await getSettings();
+  return { EGP: 1, SAR: toNum(st.rateSar) || 1, USD: toNum(st.rateUsd) || 1 };
 }
 
 // ---------- محافظ الاستثمار ----------
@@ -310,7 +215,7 @@ export async function getInvestmentData(): Promise<{ rows: InvRow[]; dests: InvD
 
 // ---------- التحويلات ----------
 export async function getMonthTransfers(year: number, month: number) {
-  await ensureTransfersTable();
+  await ensureSchema();
   return getDb()
     .select()
     .from(s.transfers)
