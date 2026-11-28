@@ -1,35 +1,34 @@
 import Link from "next/link";
-import { getGrandTotals, getWallets, getYearsWithTotals } from "@/lib/queries";
-import { WalletsCard } from "@/components/WalletsCard";
-import { HeroTotals, TotalsStrip } from "@/components/Totals";
+import { getLedger, getYearsWithTotals } from "@/lib/queries";
+import { WalletStatements, WalletStrip } from "@/components/WalletStatements";
 import { SetupNotice } from "@/components/SetupNotice";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ALL_END, ALL_START, buildStatement, ymOf } from "@/lib/wallets";
 import { addYear, loadDefaults } from "@/app/actions";
 
 export const dynamic = "force-dynamic";
 
 export default async function YearsPage() {
-  let totals, years, wallets;
+  let years, ledger;
   try {
-    [totals, years, wallets] = await Promise.all([getGrandTotals(), getYearsWithTotals(), getWallets()]);
+    [years, ledger] = await Promise.all([getYearsWithTotals(), getLedger()]);
   } catch (e) {
     return <SetupNotice detail={e instanceof Error ? e.message : String(e)} />;
   }
 
   const nextYear = new Date().getFullYear();
+  const all = buildStatement(ledger.rows, ALL_START, ALL_END, ledger.rates);
 
   return (
     <div className="flex flex-col gap-8">
-      <WalletsCard data={wallets} />
-
       <section>
         <h1 className="text-2xl font-bold tracking-tight">التحليل الإجمالي</h1>
         <p className="mb-4 mt-1 text-sm text-muted-foreground">
-          كل الأرقام بالجنيه المصري، ومجمّعة تلقائياً من كل الشهور والسنين.
+          كل محفظة (عملة) ليها كشف حسابها لوحدها: بيدخلها دخل ووارد من تحويل، وبيطلع منها مصروفات واستثمار وتحويل.
         </p>
-        <HeroTotals totals={totals} />
+        <WalletStatements statement={all} periodLabel="من أول حركة لحد دلوقتي" />
       </section>
 
       <section>
@@ -58,7 +57,7 @@ export default async function YearsPage() {
                     <span className="text-2xl font-extrabold tabular-nums">{y.year}</span>
                     <span className="text-xs text-muted-foreground">عرض الشهور ←</span>
                   </div>
-                  <TotalsStrip totals={y} />
+                  <WalletStrip statement={buildStatement(ledger.rows, ymOf(y.year, 1), ymOf(y.year, 12), ledger.rates)} />
                 </Card>
               </Link>
             ))}

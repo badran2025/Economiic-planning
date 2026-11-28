@@ -214,6 +214,14 @@ export default function MonthSection({
   const addFormRef = useRef<HTMLFormElement>(null);
   const tone = TONE[type];
 
+  // إجمالي القسم لكل عملة لوحدها (مش مخلوط): مثلاً «1500 SAR + 200 EGP»
+  const sums = new Map<string, number>();
+  for (const e of entries) sums.set(e.currency, (sums.get(e.currency) ?? 0) + toNum(e.originalAmount));
+  const byCurrency =
+    sums.size === 0
+      ? `0 EGP`
+      : ["EGP", "SAR", "USD"].filter((c) => sums.has(c)).map((c) => `${fmtNumber(sums.get(c)!, 2)} ${c}`).join(" + ");
+
   const classifierCols = type === "expense" ? 2 : type === "investment" ? 1 : 0;
   const colCount = 5 + classifierCols + 1;
 
@@ -237,7 +245,7 @@ export default function MonthSection({
         <h3 className="flex items-center gap-2 text-base font-bold">
           <span className={cn("size-2.5 rounded-full", tone.dot)} />
           {title}
-          <span className={cn("font-extrabold tabular-nums", tone.text)}>{fmtEgp(total)} EGP</span>
+          <span className={cn("font-extrabold tabular-nums", tone.text)}>{byCurrency}</span>
         </h3>
         <div className="flex gap-2">
           {genItems && (type === "income" || type === "expense") && (

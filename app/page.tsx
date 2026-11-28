@@ -4,11 +4,13 @@ import {
   getInvestmentDestinations,
   getPeople,
   getPlannedExpenses,
-  getWallets,
+  getLedger,
+  getSettings,
 } from "@/lib/queries";
 import { SetupNotice } from "@/components/SetupNotice";
 import QuickAdd from "@/components/QuickAdd";
-import { WalletsCard } from "@/components/WalletsCard";
+import { WalletBalances } from "@/components/WalletStatements";
+import { ALL_END, ALL_START, buildStatement } from "@/lib/wallets";
 import {
   addExpenseEntry,
   addIncomeEntry,
@@ -19,15 +21,16 @@ import {
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
-  let people, categories, destinations, sources, planned, wallets;
+  let people, categories, destinations, sources, planned, ledger, settings;
   try {
-    [people, categories, destinations, sources, planned, wallets] = await Promise.all([
+    [people, categories, destinations, sources, planned, ledger, settings] = await Promise.all([
       getPeople(),
       getCategories(),
       getInvestmentDestinations(),
       getIncomeSources(),
       getPlannedExpenses(),
-      getWallets(),
+      getLedger(),
+      getSettings(),
     ]);
   } catch (e) {
     return <SetupNotice detail={e instanceof Error ? e.message : String(e)} />;
@@ -55,7 +58,8 @@ export default async function HomePage() {
         addExpense={addExpenseEntry}
         addInvestment={addInvestmentEntry}
         addTransfer={addTransfer}
-        wallets={<WalletsCard data={wallets} compact />}
+        defaultRates={{ SAR: Number(settings.rateSar) || 1, USD: Number(settings.rateUsd) || 1 }}
+        wallets={<WalletBalances statement={buildStatement(ledger.rows, ALL_START, ALL_END, ledger.rates)} />}
       />
     </div>
   );

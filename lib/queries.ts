@@ -4,6 +4,7 @@ import { getDb } from "./db";
 import * as s from "./db/schema";
 import { toNum } from "./format";
 import { ensureTransfersTable } from "./db/ensure";
+import { ymOf, type LedgerKind, type LedgerRow, type Rates } from "./wallets";
 
 export type Totals = {
   income: number;
@@ -281,57 +282,46 @@ export async function getInvestmentProgress() {
 }
 
 
-// ---------- المحافظ (رصيد لكل عملة) ----------
-export type Wallet = { currency: string; balance: number; egpValue: number; estimated: boolean };
-export type WalletsSummary = { wallets: Wallet[]; totalEgp: number; hasEstimate: boolean };
-
-async function sumByCurrency(
-  table: typeof s.incomeEntries | typeof s.expenseEntries | typeof s.investmentEntries
-) {
+// ---------- دفتر الحركات (لكشف حساب كل محفظة) ----------
+async function ledgerRows(
+  table: typeof s.incomeEntries | typeof s.expenseEntries | typeof s.investmentEntries,
+  kind: LedgerKind
+): Promise<LedgerRow[]> {
   const rows = await getDb()
-    .select({ currency: table.currency, total: sql<string>`coalesce(sum(${table.originalAmount}), 0)` })
+    .select({
+      currency: table.currency,
+      year: table.year,
+      month: table.month,
+      total: sql<string>`coalesce(sum(${table.originalAmount}), 0)`,
+    })
     .from(table)
-    .groupBy(table.currency);
-  const m = new Map<string, number>();
-  for (const r of rows) m.set(r.currency, toNum(r.total));
-  return m;
+    .groupBy(table.currency, table.year, table.month);
+  return rows.map((r) => ({ kind, currency: r.currency, ym: ymOf(r.year, r.month), amount: toNum(r.total) }));
 }
 
-// الرصيد = دخل − مصروفات − استثمار − تحويلات خارجة + تحويلات داخلة (لكل عملة)
-export async function getWallets(): Promise<WalletsSummary> {
+// كل الحركات مجمّعة (عملة × سنة × شهر) + أسعار التقدير، وبنبني منها كشف الحساب لأي فترة
+export async function getLedger(): Promise<{ rows: LedgerRow[]; rates: Rates }> {
   await ensureTransfersTable();
   const db = getDb();
   const [inc, exp, inv, settings, tOut, tIn] = await Promise.all([
-    sumByCurrency(s.incomeEntries),
-    sumByCurrency(s.expenseEntries),
-    sumByCurrency(s.investmentEntries),
+    ledgerRows(s.incomeEntries, "income"),
+    ledgerRows(s.expenseEntries, "expense"),
+    ledgerRows(s.investmentEntries, "investment"),
     getSettings(),
     db
-      .select({ currency: s.transfers.fromCurrency, total: sql<string>`coalesce(sum(${s.transfers.fromAmount}), 0)` })
+      .select({ currency: s.transfers.fromCurrency, year: s.transfers.year, month: s.transfers.month, total: sql<string>`coalesce(sum(${s.transfers.fromAmount}), 0)` })
       .from(s.transfers)
-      .groupBy(s.transfers.fromCurrency),
+      .groupBy(s.transfers.fromCurrency, s.transfers.year, s.transfers.month),
     db
-      .select({ currency: s.transfers.toCurrency, total: sql<string>`coalesce(sum(${s.transfers.toAmount}), 0)` })
+      .select({ currency: s.transfers.toCurrency, year: s.transfers.year, month: s.transfers.month, total: sql<string>`coalesce(sum(${s.transfers.toAmount}), 0)` })
       .from(s.transfers)
-      .groupBy(s.transfers.toCurrency),
+      .groupBy(s.transfers.toCurrency, s.transfers.year, s.transfers.month),
   ]);
-  const out = new Map(tOut.map((r) => [r.currency, toNum(r.total)]));
-  const into = new Map(tIn.map((r) => [r.currency, toNum(r.total)]));
-  const rates: Record<string, number> = { EGP: 1, SAR: toNum(settings.rateSar) || 1, USD: toNum(settings.rateUsd) || 1 };
-
-  const wallets: Wallet[] = ["EGP", "SAR", "USD"]
-    .map((c) => {
-      const balance =
-        (inc.get(c) ?? 0) - (exp.get(c) ?? 0) - (inv.get(c) ?? 0) - (out.get(c) ?? 0) + (into.get(c) ?? 0);
-      return { currency: c, balance, egpValue: balance * (rates[c] ?? 1), estimated: c !== "EGP" };
-    })
-    // نخفي العملة لو مفيش عليها أي حركة ورصيدها صفر
-    .filter((w) => w.balance !== 0 || w.currency === "EGP" || (inc.get(w.currency) ?? 0) + (exp.get(w.currency) ?? 0) > 0);
-
+  const toRows = (list: typeof tOut, kind: LedgerKind): LedgerRow[] =>
+    list.map((r) => ({ kind, currency: r.currency, ym: ymOf(r.year, r.month), amount: toNum(r.total) }));
   return {
-    wallets,
-    totalEgp: wallets.reduce((a, w) => a + w.egpValue, 0),
-    hasEstimate: wallets.some((w) => w.estimated && w.balance !== 0),
+    rows: [...inc, ...exp, ...inv, ...toRows(tOut, "tout"), ...toRows(tIn, "tin")],
+    rates: { EGP: 1, SAR: toNum(settings.rateSar) || 1, USD: toNum(settings.rateUsd) || 1 },
   };
 }
 

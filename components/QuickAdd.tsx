@@ -67,6 +67,7 @@ export default function QuickAdd({
   addInvestment,
   addTransfer,
   wallets,
+  defaultRates,
 }: {
   people: Opt[];
   categories: Opt[];
@@ -78,6 +79,7 @@ export default function QuickAdd({
   addInvestment: ServerAction;
   addTransfer: ServerAction;
   wallets?: React.ReactNode;
+  defaultRates?: { SAR: number; USD: number };
 }) {
   const [type, setType] = useState<EntryType | null>(null);
   const [step, setStep] = useState(1);
@@ -357,7 +359,11 @@ export default function QuickAdd({
                 </div>
                 <div className="space-y-1.5">
                   <Label className="text-xs text-muted-foreground">العملة</Label>
-                  <NativeSelect value={currency} onChange={(e) => setCurrency(e.target.value)}>
+                  <NativeSelect value={currency} onChange={(e) => {
+                    const c = e.target.value; setCurrency(c);
+                    const d = defaultRates?.[c as "SAR" | "USD"];
+                    if (c !== "EGP" && d) setRate(String(d));
+                  }}>
                     {CURRENCIES.map((c) => <NativeSelectOption key={c.code} value={c.code}>{c.label}</NativeSelectOption>)}
                   </NativeSelect>
                 </div>

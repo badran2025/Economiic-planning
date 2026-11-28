@@ -6,13 +6,15 @@ import {
   getMonthExpenses,
   getMonthIncome,
   getMonthInvestments,
+  getLedger,
   getMonthTotals,
   getMonthTransfers,
   getPeople,
   getPlannedExpenses,
   getPlanSummary,
 } from "@/lib/queries";
-import { HeroTotals } from "@/components/Totals";
+import { WalletStatements } from "@/components/WalletStatements";
+import { buildStatement, ymOf } from "@/lib/wallets";
 import { SetupNotice } from "@/components/SetupNotice";
 import MonthSection, { type AnyEntry } from "@/components/MonthSection";
 import { type GItem } from "@/components/GenerateRecurring";
@@ -46,9 +48,9 @@ export default async function MonthPage({
   const year = parseInt(yearStr, 10);
   const month = parseInt(monthStr, 10);
 
-  let totals, income, expenses, investments, people, categories, destinations, plan, sources, planned, transfers;
+  let totals, income, expenses, investments, people, categories, destinations, plan, sources, planned, transfers, ledger;
   try {
-    [totals, income, expenses, investments, people, categories, destinations, plan, sources, planned, transfers] =
+    [totals, income, expenses, investments, people, categories, destinations, plan, sources, planned, transfers, ledger] =
       await Promise.all([
         getMonthTotals(year, month),
         getMonthIncome(year, month),
@@ -61,6 +63,7 @@ export default async function MonthPage({
         getIncomeSources(),
         getPlannedExpenses(),
         getMonthTransfers(year, month),
+        getLedger(),
       ]);
   } catch (e) {
     return <SetupNotice detail={e instanceof Error ? e.message : String(e)} />;
@@ -106,7 +109,11 @@ export default async function MonthPage({
         <h1 className="mb-4 text-2xl font-bold tracking-tight">
           {monthName(month)} <span className="tabular-nums">{year}</span>
         </h1>
-        <HeroTotals totals={totals} />
+        <WalletStatements
+          statement={buildStatement(ledger.rows, ymOf(year, month), ymOf(year, month), ledger.rates)}
+          showOpening
+          periodLabel="كشف حساب كل محفظة خلال الشهر (رصيد أول المدة = اللي اترحّل من الشهور اللي قبله)"
+        />
       </section>
 
       <MonthSection

@@ -6,6 +6,7 @@ import { getDb } from "@/lib/db";
 import * as s from "@/lib/db/schema";
 import { computeEgp, toNum } from "@/lib/format";
 import { ensureTransfersTable } from "@/lib/db/ensure";
+import { getSettings } from "@/lib/queries";
 import {
   DEFAULT_CATEGORIES,
   DEFAULT_INCOME_SOURCES,
@@ -29,6 +30,16 @@ function intOrNull(fd: FormData, key: string): number | null {
 function dateOrNull(fd: FormData, key: string): string | null {
   const v = str(fd, key);
   return v || null;
+}
+
+// سعر التحويل: لو العملة جنيه = 1، ولو اتكتب سعر نستخدمه، ولو فاضي نستخدم السعر الافتراضي من الإعدادات
+// (قبل كده كان بيبقى 1 فيتحسب الريال كأنه جنيه، وده كان بيخلط العملات)
+async function resolveRate(currency: string, input: number): Promise<number> {
+  if (currency === "EGP") return 1;
+  if (input > 0) return input;
+  const st = await getSettings();
+  const d = currency === "SAR" ? toNum(st.rateSar) : currency === "USD" ? toNum(st.rateUsd) : 0;
+  return d > 0 ? d : 1;
 }
 
 async function ensureYear(year: number) {
@@ -282,7 +293,7 @@ export async function addIncomeEntry(fd: FormData) {
   const month = parseInt(str(fd, "month"), 10);
   const currency = str(fd, "currency") || "EGP";
   const original = num(fd, "originalAmount");
-  const rate = currency === "EGP" ? 1 : num(fd, "rate") || 1;
+  const rate = await resolveRate(currency, num(fd, "rate"));
   const label = str(fd, "label");
   let sourceId = intOrNull(fd, "sourceId");
   // مصدر دخل جديد → يُحفظ تلقائياً في الإعدادات
@@ -312,7 +323,7 @@ export async function updateIncomeEntry(fd: FormData) {
   const month = parseInt(str(fd, "month"), 10);
   const currency = str(fd, "currency") || "EGP";
   const original = num(fd, "originalAmount");
-  const rate = currency === "EGP" ? 1 : num(fd, "rate") || 1;
+  const rate = await resolveRate(currency, num(fd, "rate"));
   await getDb()
     .update(s.incomeEntries)
     .set({
@@ -341,7 +352,7 @@ export async function addExpenseEntry(fd: FormData) {
   const month = parseInt(str(fd, "month"), 10);
   const currency = str(fd, "currency") || "EGP";
   const original = num(fd, "originalAmount");
-  const rate = currency === "EGP" ? 1 : num(fd, "rate") || 1;
+  const rate = await resolveRate(currency, num(fd, "rate"));
   let categoryId = intOrNull(fd, "categoryId");
   if (!categoryId && str(fd, "categoryNew")) categoryId = await findOrCreateCategory(str(fd, "categoryNew"));
   let personId = intOrNull(fd, "personId");
@@ -369,7 +380,7 @@ export async function updateExpenseEntry(fd: FormData) {
   const month = parseInt(str(fd, "month"), 10);
   const currency = str(fd, "currency") || "EGP";
   const original = num(fd, "originalAmount");
-  const rate = currency === "EGP" ? 1 : num(fd, "rate") || 1;
+  const rate = await resolveRate(currency, num(fd, "rate"));
   await getDb()
     .update(s.expenseEntries)
     .set({
@@ -400,7 +411,7 @@ export async function addInvestmentEntry(fd: FormData) {
   const month = parseInt(str(fd, "month"), 10);
   const currency = str(fd, "currency") || "EGP";
   const original = num(fd, "originalAmount");
-  const rate = currency === "EGP" ? 1 : num(fd, "rate") || 1;
+  const rate = await resolveRate(currency, num(fd, "rate"));
   let destinationId = intOrNull(fd, "destinationId");
   if (!destinationId && str(fd, "destinationNew")) destinationId = await findOrCreateDestination(str(fd, "destinationNew"));
   await ensureYear(year);
@@ -425,7 +436,7 @@ export async function updateInvestmentEntry(fd: FormData) {
   const month = parseInt(str(fd, "month"), 10);
   const currency = str(fd, "currency") || "EGP";
   const original = num(fd, "originalAmount");
-  const rate = currency === "EGP" ? 1 : num(fd, "rate") || 1;
+  const rate = await resolveRate(currency, num(fd, "rate"));
   await getDb()
     .update(s.investmentEntries)
     .set({
@@ -568,25 +579,25 @@ export async function commitIncomeBatch(payload: {
   const { year, month, occurredOn, items } = payload;
   if (!Number.isFinite(year) || !Number.isFinite(month)) return;
   await ensureYear(year);
-  const rows = items
-    .filter((it) => toNum(it.originalAmount) !== 0 || it.label)
-    .map((it) => {
-      const original = toNum(it.originalAmount);
-      const currency = it.currency || "EGP";
-      const rate = currency === "EGP" ? 1 : toNum(it.rate) || 1;
-      return {
-        year,
-        month,
-        sourceId: it.sourceId ?? null,
-        label: it.label || "",
-        currency,
-        originalAmount: String(original),
-        rate: String(rate),
-        amountEgp: String(computeEgp(original, rate)),
-        occurredOn: occurredOn || null,
-        isAdhoc: false,
-      };
+  const rows = [];
+  for (const it of items) {
+    if (toNum(it.originalAmount) === 0 && !it.label) continue;
+    const original = toNum(it.originalAmount);
+    const currency = it.currency || "EGP";
+    const rate = await resolveRate(currency, toNum(it.rate));
+    rows.push({
+      year,
+      month,
+      sourceId: it.sourceId ?? null,
+      label: it.label || "",
+      currency,
+      originalAmount: String(original),
+      rate: String(rate),
+      amountEgp: String(computeEgp(original, rate)),
+      occurredOn: occurredOn || null,
+      isAdhoc: false,
     });
+  }
   if (rows.length) await getDb().insert(s.incomeEntries).values(rows);
   revalidateMonth(year, month);
 }
