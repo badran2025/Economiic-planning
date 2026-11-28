@@ -93,9 +93,7 @@ function CurrencyInputs({
 }) {
   const [currency, setCurrency] = useState(defaultCurrency);
   const [original, setOriginal] = useState(String(defaultOriginal ?? ""));
-  const [rate, setRate] = useState(String(defaultRate ?? ""));
   const isEgp = currency === "EGP";
-  const egp = computeEgp(toNum(original), isEgp ? 1 : toNum(rate) || 0);
   return (
     <>
       <Field label="المبلغ الأصلي">
@@ -107,14 +105,6 @@ function CurrencyInputs({
             <NativeSelectOption key={c.code} value={c.code}>{walletOptionLabel(c.code)}</NativeSelectOption>
           ))}
         </NativeSelect>
-      </Field>
-      {!isEgp && (
-        <Field label="سعر التحويل للجنيه">
-          <Input type="text" inputMode="decimal" name="rate" required placeholder="اكتب سعر اليوم" value={rate} onChange={(e) => setRate(e.target.value)} />
-        </Field>
-      )}
-      <Field label="المقابل بالجنيه">
-        <div className="flex h-9 items-center text-sm font-bold tabular-nums">{fmtEgp(egp)} EGP</div>
       </Field>
     </>
   );
@@ -235,13 +225,13 @@ export default function MonthSection({
       ? `0 EGP`
       : ["EGP", "SAR", "USD"].filter((c) => sums.has(c)).map((c) => `${fmtNumber(sums.get(c)!, 2)} ${c}`).join(" + ");
 
-  const colCount = 11;
+  const colCount = 9;
 
   async function confirmGenerate(rows: GItem[]) {
     if (type === "income" && commitIncome) {
       await commitIncome({
         year, month, occurredOn: null,
-        items: rows.map((r) => ({ sourceId: r.sourceId, label: r.label, currency: r.currency, originalAmount: toNum(r.original), rate: toNum(r.rate) || 1 })),
+        items: rows.map((r) => ({ sourceId: r.sourceId, label: r.label, currency: r.currency, originalAmount: toNum(r.original), rate: 0 })),
       });
     } else if (type === "expense" && commitExpense) {
       await commitExpense({
@@ -318,8 +308,6 @@ export default function MonthSection({
                 <TableHead className="text-right">الوصف</TableHead>
                 <TableHead className="text-right">الأصلي</TableHead>
                 <TableHead className="text-right">المحفظة</TableHead>
-                <TableHead className="text-right">السعر</TableHead>
-                <TableHead className="text-right">EGP</TableHead>
                 {type === "investment" && <TableHead className="text-right">بعملة الوجهة</TableHead>}
                 <TableHead />
               </TableRow>
@@ -364,8 +352,6 @@ export default function MonthSection({
                     <TableCell>{e.label || "—"}</TableCell>
                     <TableCell className="tabular-nums">{fmtNumber(e.originalAmount)}</TableCell>
                     <TableCell><Badge variant="secondary">{walletName(e.currency)}</Badge></TableCell>
-                    <TableCell className="tabular-nums text-muted-foreground">{e.currency === "EGP" ? "—" : fmtNumber(e.rate, 4)}</TableCell>
-                    <TableCell className={cn("font-bold tabular-nums", tone.text)}>{fmtEgp(e.amountEgp)}</TableCell>
                     {type === "investment" && (
                       <TableCell className="tabular-nums" dir="ltr">
                         {e.destinationName

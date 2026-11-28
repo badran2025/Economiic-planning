@@ -100,7 +100,6 @@ export default function QuickAdd({
   const [done, setDone] = useState<string | null>(null);
 
   const isEgp = currency === "EGP";
-  const egp = computeEgp(toNum(original), isEgp ? 1 : toNum(rate) || 0);
   const meta = TYPES.find((t) => t.key === type);
 
   function startOver() {
@@ -142,7 +141,6 @@ export default function QuickAdd({
     fd.set("occurredOn", period + "-01");
     fd.set("currency", currency);
     fd.set("originalAmount", original);
-    fd.set("rate", rate);
     setSaving(true);
     try {
       if (type === "income") {
@@ -323,18 +321,12 @@ export default function QuickAdd({
                   <Label className="text-xs text-muted-foreground">المبلغ <span dir="ltr" className="inline-block">({currency})</span></Label>
                   <Input type="text" inputMode="decimal" autoFocus value={original} onChange={(e) => setOriginal(e.target.value)} />
                 </div>
-                {!isEgp && (
-                  <div className="space-y-1.5">
-                    <Label className="text-xs text-muted-foreground">سعر الـ {currency} بالجنيه في العملية دي</Label>
-                    <Input type="text" inputMode="decimal" placeholder="اكتب سعر اليوم" value={rate} onChange={(e) => setRate(e.target.value)} />
-                  </div>
-                )}
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-sm text-muted-foreground">
-                  {isEgp ? "" : <>المقابل بالجنيه: <span dir="ltr" className={cn("inline-block text-base font-bold tabular-nums", m.text)}>{fmtEgp(egp)} EGP</span></>}
+                  {isEgp ? "" : "بيتسجّل بـ" + currency + " في محفظته من غير تحويل."}
                 </span>
-                <Button type="button" onClick={onSubmit} disabled={saving || toNum(original) === 0 || (!isEgp && toNum(rate) <= 0)} className={cn(m.submit)}>
+                <Button type="button" onClick={onSubmit} disabled={saving || toNum(original) === 0} className={cn(m.submit)}>
                   {saving ? "جارٍ الحفظ..." : type === "income" ? `+ إضافة ${m.label} لـ${walletName(currency)}` : `+ إضافة ${m.label} من ${walletName(currency)}`}
                 </Button>
               </div>

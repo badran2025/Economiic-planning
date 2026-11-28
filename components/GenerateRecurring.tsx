@@ -75,9 +75,7 @@ export default function GenerateRecurring({
 
   const selected = rows.filter((r) => r.selected);
   const allSelected = rows.length > 0 && selected.length === rows.length;
-  const total = selected.reduce((a, r) => a + computeEgp(toNum(r.original), r.currency === "EGP" ? 1 : toNum(r.rate) || 0), 0);
-
-  const missingRate = selected.some((r) => r.currency !== "EGP" && toNum(r.rate) <= 0);
+  const total = selected.reduce((a, r) => (r.currency === "EGP" ? a + toNum(r.original) : a), 0);
 
   async function confirm() {
     setSaving(true);
@@ -126,7 +124,6 @@ export default function GenerateRecurring({
 
             <div className="flex max-h-[50vh] flex-col gap-2 overflow-y-auto pe-1">
               {rows.map((r) => {
-                const rEgp = computeEgp(toNum(r.original), r.currency === "EGP" ? 1 : toNum(r.rate) || 0);
                 return (
                   <div
                     key={r.key}
@@ -141,10 +138,7 @@ export default function GenerateRecurring({
                       <Input className="h-8 pe-10" type="text" inputMode="decimal" value={r.original} onChange={(e) => update(r.key, { original: e.target.value })} />
                       <span className="pointer-events-none absolute inset-y-0 left-2 flex items-center text-xs text-muted-foreground">{r.currency}</span>
                     </div>
-                    {r.currency !== "EGP" && (
-                      <Input className="h-8 flex-1 basis-16" type="text" inputMode="decimal" placeholder="سعر اليوم" value={r.rate} onChange={(e) => update(r.key, { rate: e.target.value })} />
-                    )}
-                    <span className="min-w-20 text-left text-sm font-bold tabular-nums">{fmtEgp(rEgp)} EGP</span>
+                    <span className="min-w-20 text-left text-sm font-bold tabular-nums">{r.currency}</span>
                   </div>
                 );
               })}
@@ -156,7 +150,7 @@ export default function GenerateRecurring({
           <DialogClose asChild>
             <Button type="button" variant="secondary">إلغاء</Button>
           </DialogClose>
-          <Button type="button" className={cn(t.submit)} disabled={saving || selected.length === 0 || missingRate} onClick={confirm}>
+          <Button type="button" className={cn(t.submit)} disabled={saving || selected.length === 0} onClick={confirm}>
             اعتماد وإضافة ({selected.length})
           </Button>
         </DialogFooter>

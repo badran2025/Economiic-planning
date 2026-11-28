@@ -33,11 +33,10 @@ function dateOrNull(fd: FormData, key: string): string | null {
   return v || null;
 }
 
-// سعر التحويل: جنيه = 1، وأي عملة تانية لازم السعر يتكتب مع كل عملية (مفيش سعر افتراضي)
-async function resolveRate(currency: string, input: number): Promise<number> {
-  if (currency === "EGP") return 1;
-  if (input > 0) return input;
-  throw new Error("لازم تكتب سعر الـ " + currency + " بالجنيه في كل عملية");
+// الدخل والمصروف بيدخلوا محفظتهم بعملتها من غير أي تحويل. السعر بيتحدد بس وقت التحويل بين المحافظ.
+// (rate/amount_egp للقيود الأجنبية = 0؛ المعادل بالجنيه بيتحسب وقت العرض من أسعار التحويلات الفعلية)
+async function resolveRate(currency: string, _input: number): Promise<number> {
+  return currency === "EGP" ? 1 : 0;
 }
 
 async function ensureYear(year: number) {
@@ -310,7 +309,7 @@ export async function addIncomeEntry(fd: FormData) {
     currency,
     originalAmount: String(original),
     rate: String(rate),
-    amountEgp: String(computeEgp(original, rate)),
+    amountEgp: String(rate > 0 ? computeEgp(original, rate) : 0),
     occurredOn: dateOrNull(fd, "occurredOn"),
     note: str(fd, "note"),
     isAdhoc: sourceId ? false : true,
@@ -332,7 +331,7 @@ export async function updateIncomeEntry(fd: FormData) {
       currency,
       originalAmount: String(original),
       rate: String(rate),
-      amountEgp: String(computeEgp(original, rate)),
+      amountEgp: String(rate > 0 ? computeEgp(original, rate) : 0),
       occurredOn: dateOrNull(fd, "occurredOn"),
       note: str(fd, "note"),
     })
@@ -368,7 +367,7 @@ export async function addExpenseEntry(fd: FormData) {
     currency,
     originalAmount: String(original),
     rate: String(rate),
-    amountEgp: String(computeEgp(original, rate)),
+    amountEgp: String(rate > 0 ? computeEgp(original, rate) : 0),
     occurredOn: dateOrNull(fd, "occurredOn"),
     note: str(fd, "note"),
   });
@@ -391,7 +390,7 @@ export async function updateExpenseEntry(fd: FormData) {
       currency,
       originalAmount: String(original),
       rate: String(rate),
-      amountEgp: String(computeEgp(original, rate)),
+      amountEgp: String(rate > 0 ? computeEgp(original, rate) : 0),
       occurredOn: dateOrNull(fd, "occurredOn"),
       note: str(fd, "note"),
     })
@@ -533,7 +532,7 @@ export async function commitIncomeBatch(payload: {
       currency,
       originalAmount: String(original),
       rate: String(rate),
-      amountEgp: String(computeEgp(original, rate)),
+      amountEgp: String(rate > 0 ? computeEgp(original, rate) : 0),
       occurredOn: occurredOn || null,
       isAdhoc: false,
     });

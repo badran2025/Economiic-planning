@@ -50,16 +50,18 @@ export async function getYears(): Promise<number[]> {
 }
 
 // ---------- إجماليات الشهر (للمقارنة بالخطة) ----------
-// الدخل والمصروفات بالمعادل بالجنيه (بسعر وقت الإدخال)، والاستثمار = صافي اللي اتحوّل لمحافظ الاستثمار
+// الدخل والمصروفات بالمعادل التقديري بالجنيه (متوسط أسعار التحويلات الفعلية)، والاستثمار = صافي اللي اتحوّل لمحافظ الاستثمار
 export async function getMonthTotals(year: number, month: number): Promise<Totals> {
   await ensureSchema();
   const db = getDb();
+  const rates0 = await getRates();
   const one = async (table: typeof s.incomeEntries | typeof s.expenseEntries) => {
     const r = await db
-      .select({ total: sql<string>`coalesce(sum(${table.amountEgp}), 0)` })
+      .select({ currency: table.currency, total: sql<string>`coalesce(sum(${table.originalAmount}), 0)` })
       .from(table)
-      .where(and(eq(table.year, year), eq(table.month, month)));
-    return toNum(r[0]?.total);
+      .where(and(eq(table.year, year), eq(table.month, month)))
+      .groupBy(table.currency);
+    return r.reduce((a, x) => a + toNum(x.total) * (rates0[x.currency as keyof Rates] ?? 1), 0);
   };
   const [income, expenses, trs, rates] = await Promise.all([
     one(s.incomeEntries),
@@ -193,26 +195,21 @@ export async function getLedger(): Promise<{ rows: LedgerRow[]; rates: Rates }> 
   return { rows, rates };
 }
 
-// مفيش سعر ثابت: ده متوسط الأسعار اللي أنت سجّلتها فعلاً (للتقدير بس)، وصفر لو مفيش عمليات بالعملة دي
+// مفيش سعر ثابت ولا سعر وقت الدخل/المصروف. المعادل بالجنيه تقديري = متوسط أسعار التحويلات الفعلية
+// (مبلغ الجنيه ÷ المبلغ الأجنبي في كل تحويل فيه جنيه)، وصفر لو لسه مفيش تحويل بالعملة دي.
 export async function getRates(): Promise<Rates> {
-  const db = getDb();
-  const agg = async (table: typeof s.incomeEntries | typeof s.expenseEntries) =>
-    db
-      .select({
-        currency: table.currency,
-        egp: sql<string>`coalesce(sum(${table.amountEgp}), 0)`,
-        orig: sql<string>`coalesce(sum(${table.originalAmount}), 0)`,
-      })
-      .from(table)
-      .groupBy(table.currency);
-  const [a, b] = await Promise.all([agg(s.incomeEntries), agg(s.expenseEntries)]);
-  const sum: Record<string, { egp: number; orig: number }> = {};
-  for (const r of [...a, ...b]) {
-    const x = (sum[r.currency] ??= { egp: 0, orig: 0 });
-    x.egp += toNum(r.egp);
-    x.orig += toNum(r.orig);
+  const trs = await getDb().select().from(s.transfers);
+  const sum: Record<string, { egp: number; fx: number }> = {};
+  for (const t of trs) {
+    const fa = toNum(t.fromAmount), ta = toNum(t.toAmount);
+    let cur: string | null = null, egp = 0, fx = 0;
+    if (t.fromCurrency === "EGP" && t.toCurrency !== "EGP") { cur = t.toCurrency; egp = fa; fx = ta; }
+    else if (t.toCurrency === "EGP" && t.fromCurrency !== "EGP") { cur = t.fromCurrency; egp = ta; fx = fa; }
+    if (!cur) continue;
+    const x = (sum[cur] ??= { egp: 0, fx: 0 });
+    x.egp += egp; x.fx += fx;
   }
-  const avg = (c: string) => (sum[c] && sum[c].orig > 0 ? sum[c].egp / sum[c].orig : 0);
+  const avg = (c: string) => (sum[c] && sum[c].fx > 0 ? sum[c].egp / sum[c].fx : 0);
   return { EGP: 1, SAR: avg("SAR"), USD: avg("USD") };
 }
 
