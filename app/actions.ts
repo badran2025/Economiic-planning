@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import * as s from "@/lib/db/schema";
 import { computeEgp, toNum } from "@/lib/format";
@@ -200,25 +200,72 @@ export async function deletePlannedExpense(fd: FormData) {
 }
 
 // ---------- عمليات الدخل ----------
+// إيجاد أو إنشاء تصنيف/مستفيد/مصدر/وجهة بالاسم (لمنع التكرار بأسماء مختلفة)
+async function findOrCreateCategory(name: string): Promise<number | null> {
+  const n = name.trim();
+  if (!n) return null;
+  const db = getDb();
+  const ex = await db.select({ id: s.categories.id }).from(s.categories).where(sql`lower(${s.categories.name}) = lower(${n})`).limit(1);
+  if (ex.length) return ex[0].id;
+  const ins = await db.insert(s.categories).values({ name: n }).returning({ id: s.categories.id });
+  return ins[0].id;
+}
+async function findOrCreatePerson(name: string): Promise<number | null> {
+  const n = name.trim();
+  if (!n) return null;
+  const db = getDb();
+  const ex = await db.select({ id: s.people.id }).from(s.people).where(sql`lower(${s.people.name}) = lower(${n})`).limit(1);
+  if (ex.length) return ex[0].id;
+  const ins = await db.insert(s.people).values({ name: n }).returning({ id: s.people.id });
+  return ins[0].id;
+}
+async function findOrCreateDestination(name: string): Promise<number | null> {
+  const n = name.trim();
+  if (!n) return null;
+  const db = getDb();
+  const ex = await db.select({ id: s.investmentDestinations.id }).from(s.investmentDestinations).where(sql`lower(${s.investmentDestinations.name}) = lower(${n})`).limit(1);
+  if (ex.length) return ex[0].id;
+  const ins = await db.insert(s.investmentDestinations).values({ name: n }).returning({ id: s.investmentDestinations.id });
+  return ins[0].id;
+}
+async function findOrCreateIncomeSource(name: string, currency: string, amount: number, rate: number): Promise<number | null> {
+  const n = name.trim();
+  if (!n) return null;
+  const db = getDb();
+  const ex = await db.select({ id: s.incomeSources.id }).from(s.incomeSources).where(sql`lower(${s.incomeSources.name}) = lower(${n})`).limit(1);
+  if (ex.length) return ex[0].id;
+  const ins = await db
+    .insert(s.incomeSources)
+    .values({ name: n, currency, defaultAmount: String(amount), defaultRate: String(rate) })
+    .returning({ id: s.incomeSources.id });
+  return ins[0].id;
+}
+
 export async function addIncomeEntry(fd: FormData) {
   const year = parseInt(str(fd, "year"), 10);
   const month = parseInt(str(fd, "month"), 10);
   const currency = str(fd, "currency") || "EGP";
   const original = num(fd, "originalAmount");
   const rate = currency === "EGP" ? 1 : num(fd, "rate") || 1;
+  const label = str(fd, "label");
+  let sourceId = intOrNull(fd, "sourceId");
+  // مصدر دخل جديد → يُحفظ تلقائياً في الإعدادات
+  if (!sourceId && str(fd, "saveSource") === "1" && label) {
+    sourceId = await findOrCreateIncomeSource(label, currency, original, rate);
+  }
   await ensureYear(year);
   await getDb().insert(s.incomeEntries).values({
     year,
     month,
-    sourceId: intOrNull(fd, "sourceId"),
-    label: str(fd, "label"),
+    sourceId,
+    label,
     currency,
     originalAmount: String(original),
     rate: String(rate),
     amountEgp: String(computeEgp(original, rate)),
     occurredOn: dateOrNull(fd, "occurredOn"),
     note: str(fd, "note"),
-    isAdhoc: str(fd, "sourceId") ? false : true,
+    isAdhoc: sourceId ? false : true,
   });
   revalidateMonth(year, month);
 }
@@ -259,12 +306,16 @@ export async function addExpenseEntry(fd: FormData) {
   const currency = str(fd, "currency") || "EGP";
   const original = num(fd, "originalAmount");
   const rate = currency === "EGP" ? 1 : num(fd, "rate") || 1;
+  let categoryId = intOrNull(fd, "categoryId");
+  if (!categoryId && str(fd, "categoryNew")) categoryId = await findOrCreateCategory(str(fd, "categoryNew"));
+  let personId = intOrNull(fd, "personId");
+  if (!personId && str(fd, "personNew")) personId = await findOrCreatePerson(str(fd, "personNew"));
   await ensureYear(year);
   await getDb().insert(s.expenseEntries).values({
     year,
     month,
-    categoryId: intOrNull(fd, "categoryId"),
-    personId: intOrNull(fd, "personId"),
+    categoryId,
+    personId,
     label: str(fd, "label"),
     currency,
     originalAmount: String(original),
@@ -314,11 +365,13 @@ export async function addInvestmentEntry(fd: FormData) {
   const currency = str(fd, "currency") || "EGP";
   const original = num(fd, "originalAmount");
   const rate = currency === "EGP" ? 1 : num(fd, "rate") || 1;
+  let destinationId = intOrNull(fd, "destinationId");
+  if (!destinationId && str(fd, "destinationNew")) destinationId = await findOrCreateDestination(str(fd, "destinationNew"));
   await ensureYear(year);
   await getDb().insert(s.investmentEntries).values({
     year,
     month,
-    destinationId: intOrNull(fd, "destinationId"),
+    destinationId,
     label: str(fd, "label"),
     currency,
     originalAmount: String(original),

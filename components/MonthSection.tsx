@@ -61,6 +61,7 @@ type Props = {
   people?: Opt[];
   categories?: Opt[];
   destinations?: Opt[];
+  incomeSources?: Opt[];
   addAction: ServerAction;
   updateAction: ServerAction;
   deleteAction: ServerAction;
@@ -116,38 +117,60 @@ function CurrencyInputs({
   );
 }
 
+const NEW = "__new__";
+
 function ClassifierInputs({
   type,
   people,
   categories,
   destinations,
+  incomeSources,
   entry,
 }: {
   type: EntryType;
   people?: Opt[];
   categories?: Opt[];
   destinations?: Opt[];
+  incomeSources?: Opt[];
   entry?: AnyEntry;
 }) {
+  const [catSel, setCatSel] = useState<string>(entry?.categoryId ? String(entry.categoryId) : "");
+  const [perSel, setPerSel] = useState<string>(entry?.personId ? String(entry.personId) : "");
+
   return (
     <>
+      {type === "income" && !entry && (
+        <Field label="المصدر (ثابت)">
+          <NativeSelect name="sourceId" defaultValue="">
+            <NativeSelectOption value="">— مصدر جديد —</NativeSelectOption>
+            {(incomeSources ?? []).map((o) => (
+              <NativeSelectOption key={o.id} value={o.id}>{o.name}</NativeSelectOption>
+            ))}
+          </NativeSelect>
+          <input type="hidden" name="saveSource" value="1" />
+        </Field>
+      )}
       {type === "expense" && (
         <>
           <Field label="مراكز التكلفة">
-            <NativeSelect name="categoryId" defaultValue={entry?.categoryId ?? ""}>
+            <NativeSelect name={catSel === NEW ? "__cat_new_sel" : "categoryId"} value={catSel} onChange={(e) => setCatSel(e.target.value)}>
               <NativeSelectOption value="">— بدون —</NativeSelectOption>
               {(categories ?? []).map((o) => (
-                <NativeSelectOption key={o.id} value={o.id}>{o.name}</NativeSelectOption>
+                <NativeSelectOption key={o.id} value={String(o.id)}>{o.name}</NativeSelectOption>
               ))}
+              <NativeSelectOption value={NEW}>+ مركز تكلفة جديد</NativeSelectOption>
             </NativeSelect>
+            {catSel === NEW && <Input className="mt-1.5" name="categoryNew" placeholder="اسم مركز التكلفة الجديد" />}
           </Field>
           <Field label="المستفيد">
-            <NativeSelect name="personId" defaultValue={entry?.personId ?? ""}>
+            <NativeSelect name={perSel === NEW ? "__per_new_sel" : "personId"} value={perSel} onChange={(e) => setPerSel(e.target.value)}>
               <NativeSelectOption value="">— بدون —</NativeSelectOption>
               {(people ?? []).map((o) => (
-                <NativeSelectOption key={o.id} value={o.id}>{o.name}</NativeSelectOption>
+                <NativeSelectOption key={o.id} value={String(o.id)}>{o.name}</NativeSelectOption>
               ))}
+              <NativeSelectOption value={NEW}>+ مستفيد جديد</NativeSelectOption>
             </NativeSelect>
+            {perSel === NEW && <Input className="mt-1.5" name="personNew" placeholder="اسم المستفيد الجديد" />}
           </Field>
         </>
       )}
@@ -162,7 +185,7 @@ function ClassifierInputs({
         </Field>
       )}
       <Field label={type === "income" ? "اسم الدخل / المصدر" : "الوصف / البيان"}>
-        <Input type="text" name="label" defaultValue={entry?.label ?? ""} placeholder={type === "income" ? "مثلاً: مكافأة" : "وصف مختصر (اختياري)"} />
+        <Input type="text" name="label" defaultValue={entry?.label ?? ""} placeholder={type === "income" ? "مثلاً: مكافأة أو اسم المصدر الجديد" : "وصف مختصر (اختياري)"} />
       </Field>
     </>
   );
@@ -178,6 +201,7 @@ export default function MonthSection({
   people,
   categories,
   destinations,
+  incomeSources,
   addAction,
   updateAction,
   deleteAction,
@@ -252,7 +276,7 @@ export default function MonthSection({
               ? "إضافة بند مصروف جديد يدوي. للبنود الثابتة استخدم «توليد المصروف الثابت»."
               : "إضافة بند استثمار جديد."}
           </p>
-          <ClassifierInputs type={type} people={people} categories={categories} destinations={destinations} />
+          <ClassifierInputs type={type} people={people} categories={categories} destinations={destinations} incomeSources={incomeSources} />
           <CurrencyInputs />
           <div className="flex items-end">
             <Button type="submit" className="w-full">حفظ</Button>
@@ -294,7 +318,7 @@ export default function MonthSection({
                           <input type="hidden" name="id" value={e.id} />
                           <input type="hidden" name="year" value={year} />
                           <input type="hidden" name="month" value={month} />
-                          <ClassifierInputs type={type} people={people} categories={categories} destinations={destinations} entry={e} />
+                          <ClassifierInputs type={type} people={people} categories={categories} destinations={destinations} incomeSources={incomeSources} entry={e} />
                           <CurrencyInputs defaultCurrency={e.currency} defaultOriginal={e.originalAmount} defaultRate={e.rate} />
                           <div className="flex items-end gap-2">
                             <Button type="submit">حفظ</Button>

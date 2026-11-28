@@ -112,6 +112,7 @@ export default async function MonthPage({
         month={month}
         entries={income as unknown as AnyEntry[]}
         total={totals.income}
+        incomeSources={sources.filter((s) => s.active).map((s) => ({ id: s.id, name: s.name }))}
         addAction={addIncomeEntry}
         updateAction={updateIncomeEntry}
         deleteAction={deleteIncomeEntry}
