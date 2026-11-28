@@ -67,38 +67,55 @@ export async function addYear(fd: FormData) {
   }
 }
 
-// ---------- الأشخاص ----------
+// ---------- مراكز التكلفة (الجهات: البيت، يارا...) — جدول people ----------
 export async function addPerson(fd: FormData) {
   const name = str(fd, "name");
-  if (name) await getDb().insert(s.people).values({ name });
+  if (name) await findOrCreatePerson(name);
   revalidateAll();
 }
 export async function updatePerson(fd: FormData) {
   const id = intOrNull(fd, "id");
   if (id) await getDb().update(s.people).set({ name: str(fd, "name") }).where(eq(s.people.id, id));
+  await refreshBudgetLabels();
   revalidateAll();
 }
 export async function deletePerson(fd: FormData) {
   const id = intOrNull(fd, "id");
   if (id) await getDb().delete(s.people).where(eq(s.people.id, id));
+  await refreshBudgetLabels();
   revalidateAll();
 }
 
-// ---------- الأنواع ----------
+// ---------- بنود المصروفات (كهرباء، غاز...) — جدول categories ----------
 export async function addCategory(fd: FormData) {
   const name = str(fd, "name");
-  if (name) await getDb().insert(s.categories).values({ name });
+  if (name) await findOrCreateCategory(name);
   revalidateAll();
 }
 export async function updateCategory(fd: FormData) {
   const id = intOrNull(fd, "id");
   if (id) await getDb().update(s.categories).set({ name: str(fd, "name") }).where(eq(s.categories.id, id));
+  await refreshBudgetLabels();
   revalidateAll();
 }
 export async function deleteCategory(fd: FormData) {
   const id = intOrNull(fd, "id");
   if (id) await getDb().delete(s.categories).where(eq(s.categories.id, id));
+  await refreshBudgetLabels();
   revalidateAll();
+}
+
+// إعادة توليد أسماء سطور الميزانية بعد تغيير بند أو مركز تكلفة
+async function refreshBudgetLabels() {
+  const db = getDb();
+  const lines = await db.select().from(s.plannedExpenses);
+  for (const l of lines) {
+    if (!l.categoryId && !l.personId) continue;
+    const label = await budgetLineLabel(l.categoryId, l.personId);
+    if (label && label !== l.label) {
+      await db.update(s.plannedExpenses).set({ label }).where(eq(s.plannedExpenses.id, l.id));
+    }
+  }
 }
 
 // ---------- مصادر الدخل الثابتة ----------
@@ -167,27 +184,45 @@ export async function deleteInvestmentDestination(fd: FormData) {
   revalidateAll();
 }
 
-// ---------- بنود المصروفات المخطّطة ----------
+// ---------- الميزانية الشهرية الثابتة (بند × مركز تكلفة × مبلغ) ----------
+// اسم السطر يتكوّن تلقائياً: «البند — مركز التكلفة»
+async function budgetLineLabel(categoryId: number | null, personId: number | null): Promise<string> {
+  const db = getDb();
+  const parts: string[] = [];
+  if (categoryId) {
+    const c = await db.select({ name: s.categories.name }).from(s.categories).where(eq(s.categories.id, categoryId)).limit(1);
+    if (c[0]) parts.push(c[0].name);
+  }
+  if (personId) {
+    const p = await db.select({ name: s.people.name }).from(s.people).where(eq(s.people.id, personId)).limit(1);
+    if (p[0]) parts.push(p[0].name);
+  }
+  return parts.join(" — ");
+}
+
 export async function addPlannedExpense(fd: FormData) {
-  const label = str(fd, "label");
-  if (label)
-    await getDb().insert(s.plannedExpenses).values({
-      label,
-      personId: intOrNull(fd, "personId"),
-      categoryId: intOrNull(fd, "categoryId"),
-      amountEgp: String(num(fd, "amountEgp")),
-    });
+  const categoryId = intOrNull(fd, "categoryId");
+  const personId = intOrNull(fd, "personId");
+  if (!categoryId) return; // البند إجباري
+  await getDb().insert(s.plannedExpenses).values({
+    label: await budgetLineLabel(categoryId, personId),
+    personId,
+    categoryId,
+    amountEgp: String(num(fd, "amountEgp")),
+  });
   revalidateAll();
 }
 export async function updatePlannedExpense(fd: FormData) {
   const id = intOrNull(fd, "id");
-  if (id)
+  const categoryId = intOrNull(fd, "categoryId");
+  const personId = intOrNull(fd, "personId");
+  if (id && categoryId)
     await getDb()
       .update(s.plannedExpenses)
       .set({
-        label: str(fd, "label"),
-        personId: intOrNull(fd, "personId"),
-        categoryId: intOrNull(fd, "categoryId"),
+        label: await budgetLineLabel(categoryId, personId),
+        personId,
+        categoryId,
         amountEgp: String(num(fd, "amountEgp")),
       })
       .where(eq(s.plannedExpenses.id, id));

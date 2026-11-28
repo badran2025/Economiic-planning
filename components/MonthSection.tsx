@@ -152,25 +152,25 @@ function ClassifierInputs({
       )}
       {type === "expense" && (
         <>
-          <Field label="مراكز التكلفة">
+          <Field label="بند المصروف">
             <NativeSelect name={catSel === NEW ? "__cat_new_sel" : "categoryId"} value={catSel} onChange={(e) => setCatSel(e.target.value)}>
               <NativeSelectOption value="">— بدون —</NativeSelectOption>
               {(categories ?? []).map((o) => (
                 <NativeSelectOption key={o.id} value={String(o.id)}>{o.name}</NativeSelectOption>
               ))}
-              <NativeSelectOption value={NEW}>+ مركز تكلفة جديد</NativeSelectOption>
+              <NativeSelectOption value={NEW}>+ بند جديد</NativeSelectOption>
             </NativeSelect>
-            {catSel === NEW && <Input className="mt-1.5" name="categoryNew" placeholder="اسم مركز التكلفة الجديد" />}
+            {catSel === NEW && <Input className="mt-1.5" name="categoryNew" placeholder="اسم البند الجديد" />}
           </Field>
-          <Field label="المستفيد">
+          <Field label="مركز التكلفة">
             <NativeSelect name={perSel === NEW ? "__per_new_sel" : "personId"} value={perSel} onChange={(e) => setPerSel(e.target.value)}>
               <NativeSelectOption value="">— بدون —</NativeSelectOption>
               {(people ?? []).map((o) => (
                 <NativeSelectOption key={o.id} value={String(o.id)}>{o.name}</NativeSelectOption>
               ))}
-              <NativeSelectOption value={NEW}>+ مستفيد جديد</NativeSelectOption>
+              <NativeSelectOption value={NEW}>+ مركز تكلفة جديد</NativeSelectOption>
             </NativeSelect>
-            {perSel === NEW && <Input className="mt-1.5" name="personNew" placeholder="اسم المستفيد الجديد" />}
+            {perSel === NEW && <Input className="mt-1.5" name="personNew" placeholder="اسم مركز التكلفة الجديد" />}
           </Field>
         </>
       )}
@@ -291,8 +291,8 @@ export default function MonthSection({
           <Table>
             <TableHeader>
               <TableRow>
-                {type === "expense" && <TableHead className="text-right">مراكز التكلفة</TableHead>}
-                {type === "expense" && <TableHead className="text-right">المستفيد</TableHead>}
+                {type === "expense" && <TableHead className="text-right">البند</TableHead>}
+                {type === "expense" && <TableHead className="text-right">مركز التكلفة</TableHead>}
                 {type === "investment" && <TableHead className="text-right">الوجهة</TableHead>}
                 <TableHead className="text-right">الوصف</TableHead>
                 <TableHead className="text-right">الأصلي</TableHead>

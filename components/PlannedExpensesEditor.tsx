@@ -21,20 +21,19 @@ type ServerAction = (fd: FormData) => Promise<void>;
 function Fields({ p, people, categories }: { p?: Planned; people: Opt[]; categories: Opt[] }) {
   return (
     <>
-      <Input name="label" placeholder="اسم البند" defaultValue={p?.label ?? ""} required />
-      <NativeSelect name="categoryId" defaultValue={p?.categoryId ?? ""}>
-        <NativeSelectOption value="">مركز التكلفة — بدون</NativeSelectOption>
+      <NativeSelect name="categoryId" defaultValue={p?.categoryId ?? ""} required>
+        <NativeSelectOption value="">— اختر البند —</NativeSelectOption>
         {categories.map((c) => (
           <NativeSelectOption key={c.id} value={c.id}>{c.name}</NativeSelectOption>
         ))}
       </NativeSelect>
       <NativeSelect name="personId" defaultValue={p?.personId ?? ""}>
-        <NativeSelectOption value="">المستفيد — بدون</NativeSelectOption>
+        <NativeSelectOption value="">مركز التكلفة — بدون</NativeSelectOption>
         {people.map((o) => (
           <NativeSelectOption key={o.id} value={o.id}>{o.name}</NativeSelectOption>
         ))}
       </NativeSelect>
-      <Input type="text" inputMode="decimal" name="amountEgp" placeholder="المبلغ بالجنيه" defaultValue={p ? String(p.amountEgp) : ""} required />
+      <Input type="text" inputMode="decimal" name="amountEgp" placeholder="المبلغ الشهري بالجنيه" defaultValue={p ? String(p.amountEgp) : ""} required />
     </>
   );
 }
@@ -56,19 +55,27 @@ export default function PlannedExpensesEditor({
 }) {
   const [editingId, setEditingId] = useState<number | null>(null);
   const addRef = useRef<HTMLFormElement>(null);
-  const grid = "grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto_auto_auto_auto]";
+  const grid = "grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]";
   const total = items.reduce((a, x) => a + toNum(x.amountEgp), 0);
 
   return (
     <Card className="gap-3 p-5">
       <div>
         <h3 className="text-base font-bold">
-          بنود المصروفات المخطّطة <span className="text-rose-600 dark:text-rose-400 tabular-nums">({fmtEgp(total)} EGP)</span>
+          الميزانية الشهرية الثابتة{" "}
+          <span className="tabular-nums text-rose-600 dark:text-rose-400">({fmtEgp(total)} EGP)</span>
         </h3>
         <p className="mt-1 text-xs text-muted-foreground">
-          الميزانية الشهرية المتوقعة، تُستخدم في مقارنة «الخطة مقابل الفعلي» وفي «توليد المصروف الثابت».
+          المصروفات المتكررة كل شهر: كل سطر = بند × مركز تكلفة × مبلغ (مثلاً: كهرباء — البيت — 1500).
+          بتظهر في «بند ثابت» وقت الإضافة، وبتتقارن بالفعلي في «الخطة مقابل الفعلي».
         </p>
       </div>
+
+      {categories.length === 0 && (
+        <p className="rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
+          ضيف «بنود المصروفات» الأول (فوق)، عشان تقدر تعمل سطور ميزانية.
+        </p>
+      )}
 
       <div className="flex flex-col gap-2">
         {items.length === 0 && <span className="text-sm text-muted-foreground">لا يوجد بعد.</span>}
@@ -92,7 +99,9 @@ export default function PlannedExpensesEditor({
           ) : (
             <div key={p.id} className="flex items-center justify-between gap-2 rounded-md bg-muted/50 px-3 py-2">
               <span className="font-semibold">
-                {p.label} <span className="text-sm font-normal text-muted-foreground tabular-nums">— {fmtEgp(p.amountEgp)} EGP</span>
+                {p.label || "—"}{" "}
+                <span className="text-sm font-normal tabular-nums text-muted-foreground">— {fmtEgp(p.amountEgp)} EGP</span>
+                {!p.categoryId && <span className="ms-2 text-xs text-amber-600">(عدّله واختار البند)</span>}
               </span>
               <span className="flex gap-0.5">
                 <Button type="button" variant="ghost" size="icon" className="size-8" onClick={() => setEditingId(p.id)} aria-label="تعديل">

@@ -117,7 +117,7 @@ export default function QuickAdd({
     type === "income"
       ? incMode === "fixed" ? sourceId !== "" : newSource.trim() !== ""
       : type === "expense"
-      ? (expMode === "fixed" ? plannedId !== "" : (catReady || desc.trim() !== "")) && perOk
+      ? (expMode === "fixed" ? plannedId !== "" : catReady) && perOk
       : (destSel !== "" && (destSel !== NEW || destNew.trim() !== "")) || desc.trim() !== "";
 
   function whatSummary(): string {
@@ -125,7 +125,8 @@ export default function QuickAdd({
     if (type === "expense") {
       if (expMode === "fixed") return plannedExpenses.find((p) => String(p.id) === plannedId)?.label ?? "—";
       const cat = catSel === NEW ? catNew.trim() : categories.find((c) => String(c.id) === catSel)?.name;
-      return [cat, desc.trim()].filter(Boolean).join(" — ") || "—";
+      const per = perSel === NEW ? perNew.trim() : people.find((o) => String(o.id) === perSel)?.name;
+      return [cat, per].filter(Boolean).join(" — ") || "—";
     }
     const d = destSel === NEW ? destNew.trim() : destinations.find((o) => String(o.id) === destSel)?.name;
     return [d, desc.trim()].filter(Boolean).join(" — ") || "—";
@@ -253,7 +254,7 @@ export default function QuickAdd({
                     <NativeSelect value={plannedId} onChange={(e) => {
                       const id = e.target.value; setPlannedId(id);
                       const pl = plannedExpenses.find((p) => String(p.id) === id);
-                      if (pl) { setCatSel(pl.categoryId ? String(pl.categoryId) : ""); setPerSel(pl.personId ? String(pl.personId) : ""); setDesc(pl.label); setOriginal(String(toNum(pl.amountEgp))); setCurrency("EGP"); setRate("1"); }
+                      if (pl) { setCatSel(pl.categoryId ? String(pl.categoryId) : ""); setPerSel(pl.personId ? String(pl.personId) : ""); setDesc(""); setOriginal(String(toNum(pl.amountEgp))); setCurrency("EGP"); setRate("1"); }
                     }}>
                       <NativeSelectOption value="">— اختر بند ثابت —</NativeSelectOption>
                       {plannedExpenses.map((p) => <NativeSelectOption key={p.id} value={String(p.id)}>{p.label}</NativeSelectOption>)}
@@ -263,22 +264,22 @@ export default function QuickAdd({
                 ) : (
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div className="space-y-1.5">
-                      <Label className="text-xs text-muted-foreground">مركز التكلفة</Label>
+                      <Label className="text-xs text-muted-foreground">بند المصروف</Label>
                       <NativeSelect value={catSel} onChange={(e) => setCatSel(e.target.value)}>
-                        <NativeSelectOption value="">— بدون —</NativeSelectOption>
+                        <NativeSelectOption value="">— اختر البند —</NativeSelectOption>
                         {categories.map((c) => <NativeSelectOption key={c.id} value={String(c.id)}>{c.name}</NativeSelectOption>)}
-                        <NativeSelectOption value={NEW}>+ مركز تكلفة جديد</NativeSelectOption>
+                        <NativeSelectOption value={NEW}>+ بند جديد</NativeSelectOption>
                       </NativeSelect>
-                      {catSel === NEW && <Input className="mt-1.5" value={catNew} onChange={(e) => setCatNew(e.target.value)} placeholder="اسم مركز التكلفة الجديد" />}
+                      {catSel === NEW && <Input className="mt-1.5" value={catNew} onChange={(e) => setCatNew(e.target.value)} placeholder="اسم البند الجديد" />}
                     </div>
                     <div className="space-y-1.5">
-                      <Label className="text-xs text-muted-foreground">المستفيد</Label>
+                      <Label className="text-xs text-muted-foreground">مركز التكلفة</Label>
                       <NativeSelect value={perSel} onChange={(e) => setPerSel(e.target.value)}>
                         <NativeSelectOption value="">— بدون —</NativeSelectOption>
                         {people.map((o) => <NativeSelectOption key={o.id} value={String(o.id)}>{o.name}</NativeSelectOption>)}
-                        <NativeSelectOption value={NEW}>+ مستفيد جديد</NativeSelectOption>
+                        <NativeSelectOption value={NEW}>+ مركز تكلفة جديد</NativeSelectOption>
                       </NativeSelect>
-                      {perSel === NEW && <Input className="mt-1.5" value={perNew} onChange={(e) => setPerNew(e.target.value)} placeholder="اسم المستفيد الجديد" />}
+                      {perSel === NEW && <Input className="mt-1.5" value={perNew} onChange={(e) => setPerNew(e.target.value)} placeholder="اسم مركز التكلفة الجديد" />}
                     </div>
                     <div className="space-y-1.5 sm:col-span-2">
                       <Label className="text-xs text-muted-foreground">الوصف / البيان (اختياري)</Label>
