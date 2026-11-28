@@ -3,8 +3,9 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import { getDb } from "./db";
 import * as s from "./db/schema";
 import { toNum } from "./format";
-import { ensureTransfersTable } from "./db/ensure";
-import { ymOf, type LedgerKind, type LedgerRow, type Rates } from "./wallets";
+import { ensureSchema, ensureTransfersTable } from "./db/ensure";
+import { loadInvestmentRows, loadLedgerRows } from "./ledger";
+import { ALL_END, ALL_START, buildInvestmentWallets, type InvDestInfo, type InvRow, type LedgerRow, type Rates } from "./wallets";
 
 export type Totals = {
   income: number;
@@ -157,6 +158,7 @@ export async function getIncomeSources() {
   return getDb().select().from(s.incomeSources).orderBy(asc(s.incomeSources.sortOrder), asc(s.incomeSources.id));
 }
 export async function getInvestmentDestinations() {
+  await ensureSchema();
   return getDb()
     .select()
     .from(s.investmentDestinations)
@@ -203,6 +205,7 @@ export async function getMonthExpenses(year: number, month: number) {
 }
 
 export async function getMonthInvestments(year: number, month: number) {
+  await ensureSchema();
   const db = getDb();
   return db
     .select({
@@ -217,7 +220,11 @@ export async function getMonthInvestments(year: number, month: number) {
       amountEgp: s.investmentEntries.amountEgp,
       occurredOn: s.investmentEntries.occurredOn,
       note: s.investmentEntries.note,
+      direction: s.investmentEntries.direction,
+      destCurrency: s.investmentEntries.destCurrency,
+      destAmount: s.investmentEntries.destAmount,
       destinationName: s.investmentDestinations.name,
+      destinationCurrency: s.investmentDestinations.currency,
     })
     .from(s.investmentEntries)
     .leftJoin(
@@ -260,68 +267,44 @@ export async function getPlanSummary(): Promise<PlanSummary> {
   return { plannedIncome, plannedExpenses, plannedSurplus, plannedInvestment, destinations };
 }
 
-// ---------- تقدّم الاستثمار (تراكمي مقابل الهدف) ----------
+// ---------- تقدّم الاستثمار (رصيد الوجهة بعملتها مقابل هدفها) ----------
 export async function getInvestmentProgress() {
-  const db = getDb();
-  const dests = await getInvestmentDestinations();
-  const rows = await db
-    .select({
-      destinationId: s.investmentEntries.destinationId,
-      total: sql<string>`coalesce(sum(${s.investmentEntries.amountEgp}), 0)`,
-    })
-    .from(s.investmentEntries)
-    .groupBy(s.investmentEntries.destinationId);
-  const map = new Map<number | null, number>();
-  for (const r of rows) map.set(r.destinationId, toNum(r.total));
+  const { rows, dests } = await getInvestmentData();
+  const wallets = buildInvestmentWallets(rows, dests, ALL_START, ALL_END);
   return dests.map((d) => ({
     id: d.id,
     name: d.name,
-    target: d.targetAmount === null ? null : toNum(d.targetAmount),
-    actual: map.get(d.id) ?? 0,
+    currency: d.currency,
+    target: d.target,
+    // الرصيد بعملة الوجهة نفسها (إيداعات − سحوبات)
+    actual: wallets.find((w) => w.destId === d.id && w.currency === d.currency)?.closing ?? 0,
   }));
 }
 
-
 // ---------- دفتر الحركات (لكشف حساب كل محفظة) ----------
-async function ledgerRows(
-  table: typeof s.incomeEntries | typeof s.expenseEntries | typeof s.investmentEntries,
-  kind: LedgerKind
-): Promise<LedgerRow[]> {
-  const rows = await getDb()
-    .select({
-      currency: table.currency,
-      year: table.year,
-      month: table.month,
-      total: sql<string>`coalesce(sum(${table.originalAmount}), 0)`,
-    })
-    .from(table)
-    .groupBy(table.currency, table.year, table.month);
-  return rows.map((r) => ({ kind, currency: r.currency, ym: ymOf(r.year, r.month), amount: toNum(r.total) }));
-}
-
 // كل الحركات مجمّعة (عملة × سنة × شهر) + أسعار التقدير، وبنبني منها كشف الحساب لأي فترة
 export async function getLedger(): Promise<{ rows: LedgerRow[]; rates: Rates }> {
-  await ensureTransfersTable();
-  const db = getDb();
-  const [inc, exp, inv, settings, tOut, tIn] = await Promise.all([
-    ledgerRows(s.incomeEntries, "income"),
-    ledgerRows(s.expenseEntries, "expense"),
-    ledgerRows(s.investmentEntries, "investment"),
-    getSettings(),
-    db
-      .select({ currency: s.transfers.fromCurrency, year: s.transfers.year, month: s.transfers.month, total: sql<string>`coalesce(sum(${s.transfers.fromAmount}), 0)` })
-      .from(s.transfers)
-      .groupBy(s.transfers.fromCurrency, s.transfers.year, s.transfers.month),
-    db
-      .select({ currency: s.transfers.toCurrency, year: s.transfers.year, month: s.transfers.month, total: sql<string>`coalesce(sum(${s.transfers.toAmount}), 0)` })
-      .from(s.transfers)
-      .groupBy(s.transfers.toCurrency, s.transfers.year, s.transfers.month),
-  ]);
-  const toRows = (list: typeof tOut, kind: LedgerKind): LedgerRow[] =>
-    list.map((r) => ({ kind, currency: r.currency, ym: ymOf(r.year, r.month), amount: toNum(r.total) }));
+  await ensureSchema();
+  const [rows, settings] = await Promise.all([loadLedgerRows(getDb()), getSettings()]);
   return {
-    rows: [...inc, ...exp, ...inv, ...toRows(tOut, "tout"), ...toRows(tIn, "tin")],
+    rows,
     rates: { EGP: 1, SAR: toNum(settings.rateSar) || 1, USD: toNum(settings.rateUsd) || 1 },
+  };
+}
+
+// ---------- محافظ الاستثمار ----------
+export async function getInvestmentData(): Promise<{ rows: InvRow[]; dests: InvDestInfo[] }> {
+  await ensureSchema();
+  const [rows, list] = await Promise.all([loadInvestmentRows(getDb()), getInvestmentDestinations()]);
+  return {
+    rows,
+    dests: list.map((d) => ({
+      id: d.id,
+      name: d.name,
+      currency: d.currency,
+      target: d.targetAmount === null ? null : toNum(d.targetAmount),
+      active: d.active,
+    })),
   };
 }
 

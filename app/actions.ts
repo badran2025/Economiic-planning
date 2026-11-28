@@ -7,6 +7,8 @@ import * as s from "@/lib/db/schema";
 import { computeEgp, toNum } from "@/lib/format";
 import { ensureTransfersTable } from "@/lib/db/ensure";
 import { getSettings } from "@/lib/queries";
+import { ensureSchema } from "@/lib/db/ensure";
+import { deriveInvestment } from "@/lib/investment";
 import {
   DEFAULT_CATEGORIES,
   DEFAULT_INCOME_SOURCES,
@@ -164,18 +166,21 @@ export async function deleteIncomeSource(fd: FormData) {
 
 // ---------- وجهات الاستثمار ----------
 export async function addInvestmentDestination(fd: FormData) {
+  await ensureSchema();
   const name = str(fd, "name");
   const pct = str(fd, "percentage");
   const target = str(fd, "targetAmount");
   if (name)
     await getDb().insert(s.investmentDestinations).values({
       name,
+      currency: str(fd, "currency") || "EGP",
       percentage: pct ? String(num(fd, "percentage") / 100) : null,
       targetAmount: target ? String(num(fd, "targetAmount")) : null,
     });
   revalidateAll();
 }
 export async function updateInvestmentDestination(fd: FormData) {
+  await ensureSchema();
   const id = intOrNull(fd, "id");
   const pct = str(fd, "percentage");
   const target = str(fd, "targetAmount");
@@ -184,6 +189,7 @@ export async function updateInvestmentDestination(fd: FormData) {
       .update(s.investmentDestinations)
       .set({
         name: str(fd, "name"),
+        currency: str(fd, "currency") || "EGP",
         percentage: pct ? String(num(fd, "percentage") / 100) : null,
         targetAmount: target ? String(num(fd, "targetAmount")) : null,
       })
@@ -266,13 +272,14 @@ async function findOrCreatePerson(name: string): Promise<number | null> {
   const ins = await db.insert(s.people).values({ name: n }).returning({ id: s.people.id });
   return ins[0].id;
 }
-async function findOrCreateDestination(name: string): Promise<number | null> {
+async function findOrCreateDestination(name: string, currency = "EGP"): Promise<number | null> {
   const n = name.trim();
   if (!n) return null;
+  await ensureSchema();
   const db = getDb();
   const ex = await db.select({ id: s.investmentDestinations.id }).from(s.investmentDestinations).where(sql`lower(${s.investmentDestinations.name}) = lower(${n})`).limit(1);
   if (ex.length) return ex[0].id;
-  const ins = await db.insert(s.investmentDestinations).values({ name: n }).returning({ id: s.investmentDestinations.id });
+  const ins = await db.insert(s.investmentDestinations).values({ name: n, currency }).returning({ id: s.investmentDestinations.id });
   return ins[0].id;
 }
 async function findOrCreateIncomeSource(name: string, currency: string, amount: number, rate: number): Promise<number | null> {
@@ -405,52 +412,68 @@ export async function deleteExpenseEntry(fd: FormData) {
   revalidateMonth(year, month);
 }
 
-// ---------- عمليات الاستثمار ----------
-export async function addInvestmentEntry(fd: FormData) {
-  const year = parseInt(str(fd, "year"), 10);
-  const month = parseInt(str(fd, "month"), 10);
+// ---------- عمليات الاستثمار (إيداع في وجهة أو سحب منها) ----------
+// بتجمّع كل حقول الحركة: الاتجاه، المبلغ على جهة المحفظة، والمبلغ على جهة الوجهة بعملتها
+async function investmentFields(fd: FormData) {
+  await ensureSchema();
+  const db = getDb();
   const currency = str(fd, "currency") || "EGP";
   const original = num(fd, "originalAmount");
   const rate = await resolveRate(currency, num(fd, "rate"));
+  const direction = str(fd, "direction") === "out" ? ("out" as const) : ("in" as const);
+
   let destinationId = intOrNull(fd, "destinationId");
-  if (!destinationId && str(fd, "destinationNew")) destinationId = await findOrCreateDestination(str(fd, "destinationNew"));
-  await ensureYear(year);
-  await getDb().insert(s.investmentEntries).values({
-    year,
-    month,
+  if (!destinationId && str(fd, "destinationNew")) {
+    destinationId = await findOrCreateDestination(str(fd, "destinationNew"), str(fd, "destinationNewCurrency") || "EGP");
+  }
+  let destCurrency: string | null = null;
+  if (destinationId) {
+    const d = await db.select({ currency: s.investmentDestinations.currency }).from(s.investmentDestinations).where(eq(s.investmentDestinations.id, destinationId)).limit(1);
+    destCurrency = d[0]?.currency ?? currency;
+  }
+  const st = await getSettings();
+  const derived = deriveInvestment({
+    direction,
+    walletCurrency: currency,
+    walletAmount: original,
+    walletRate: rate,
+    destCurrency,
+    destAmountGiven: num(fd, "destAmount"),
+    rates: { EGP: 1, SAR: toNum(st.rateSar) || 1, USD: toNum(st.rateUsd) || 1 },
+  });
+  return {
     destinationId,
     label: str(fd, "label"),
     currency,
     originalAmount: String(original),
     rate: String(rate),
-    amountEgp: String(computeEgp(original, rate)),
+    amountEgp: String(derived.amountEgp),
+    direction: derived.direction,
+    destCurrency: derived.destCurrency,
+    destAmount: derived.destAmount === null ? null : String(derived.destAmount),
     occurredOn: dateOrNull(fd, "occurredOn"),
     note: str(fd, "note"),
-  });
+  };
+}
+
+export async function addInvestmentEntry(fd: FormData) {
+  const year = parseInt(str(fd, "year"), 10);
+  const month = parseInt(str(fd, "month"), 10);
+  const fields = await investmentFields(fd);
+  await ensureYear(year);
+  await getDb().insert(s.investmentEntries).values({ year, month, ...fields });
   revalidateMonth(year, month);
+  revalidatePath("/years");
 }
 export async function updateInvestmentEntry(fd: FormData) {
   const id = intOrNull(fd, "id");
   if (!id) return;
   const year = parseInt(str(fd, "year"), 10);
   const month = parseInt(str(fd, "month"), 10);
-  const currency = str(fd, "currency") || "EGP";
-  const original = num(fd, "originalAmount");
-  const rate = await resolveRate(currency, num(fd, "rate"));
-  await getDb()
-    .update(s.investmentEntries)
-    .set({
-      destinationId: intOrNull(fd, "destinationId"),
-      label: str(fd, "label"),
-      currency,
-      originalAmount: String(original),
-      rate: String(rate),
-      amountEgp: String(computeEgp(original, rate)),
-      occurredOn: dateOrNull(fd, "occurredOn"),
-      note: str(fd, "note"),
-    })
-    .where(eq(s.investmentEntries.id, id));
+  const fields = await investmentFields(fd);
+  await getDb().update(s.investmentEntries).set(fields).where(eq(s.investmentEntries.id, id));
   revalidateMonth(year, month);
+  revalidatePath("/years");
 }
 export async function deleteInvestmentEntry(fd: FormData) {
   const id = intOrNull(fd, "id");
@@ -640,6 +663,7 @@ export async function commitExpenseBatch(payload: {
 
 // ---------- تحميل التصنيفات الافتراضية ----------
 export async function loadDefaults() {
+  await ensureSchema();
   const db = getDb();
   const [p, c, src, dst] = await Promise.all([
     db.select().from(s.people).limit(1),

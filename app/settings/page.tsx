@@ -125,8 +125,8 @@ export default async function SettingsPage() {
 
         <TabsContent value="investment" className="flex flex-col gap-4">
           <InvestmentDestinationsEditor
-            items={dests.map((d) => ({ id: d.id, name: d.name, percentage: d.percentage, targetAmount: d.targetAmount }))}
-            progress={progress.map((p) => ({ id: p.id, actual: p.actual, target: p.target }))}
+            items={dests.map((d) => ({ id: d.id, name: d.name, currency: d.currency, percentage: d.percentage, targetAmount: d.targetAmount }))}
+            progress={progress.map((p) => ({ id: p.id, currency: p.currency, actual: p.actual, target: p.target }))}
             addAction={addInvestmentDestination}
             updateAction={updateInvestmentDestination}
             deleteAction={deleteInvestmentDestination}

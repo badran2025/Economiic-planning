@@ -55,6 +55,7 @@ export const investmentDestinations = pgTable("investment_destinations", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
   percentage: numeric("percentage", { precision: 7, scale: 4 }), // نسبة من الفائض (اختياري) مثلاً 0.4
+  currency: text("currency").notNull().default("EGP"), // عملة المحفظة (ثاندر = EGP، دولار البيت = USD)
   targetAmount: numeric("target_amount", { precision: 14, scale: 2 }), // هدف تراكمي (اختياري)
   sortOrder: integer("sort_order").notNull().default(0),
   active: boolean("active").notNull().default(true),
@@ -116,6 +117,11 @@ export const investmentEntries = pgTable("investment_entries", {
   amountEgp: numeric("amount_egp", { precision: 14, scale: 2 }).notNull().default("0"),
   occurredOn: date("occurred_on"),
   note: text("note").default(""),
+  // in = إيداع في الوجهة (بينقص محفظة الصرف)، out = سحب من الوجهة (بيزوّد محفظة الصرف)
+  direction: text("direction").notNull().default("in"),
+  // المبلغ وعملته على جهة الوجهة (null = نفس عملة ومبلغ الحركة)
+  destCurrency: text("dest_currency"),
+  destAmount: numeric("dest_amount", { precision: 14, scale: 2 }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
 

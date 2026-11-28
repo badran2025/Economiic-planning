@@ -49,6 +49,7 @@ export const DDL_STATEMENTS: string[] = [
     "id" serial PRIMARY KEY NOT NULL,
     "name" text NOT NULL,
     "percentage" numeric(7, 4),
+    "currency" text DEFAULT 'EGP' NOT NULL,
     "target_amount" numeric(14, 2),
     "sort_order" integer DEFAULT 0 NOT NULL,
     "active" boolean DEFAULT true NOT NULL
@@ -65,6 +66,9 @@ export const DDL_STATEMENTS: string[] = [
     "amount_egp" numeric(14, 2) DEFAULT '0' NOT NULL,
     "occurred_on" date,
     "note" text DEFAULT '',
+    "direction" text DEFAULT 'in' NOT NULL,
+    "dest_currency" text,
+    "dest_amount" numeric(14, 2),
     "created_at" timestamp with time zone DEFAULT now() NOT NULL
   )`,
   `CREATE TABLE IF NOT EXISTS "people" (
@@ -103,4 +107,12 @@ export const DDL_STATEMENTS: string[] = [
     "note" text DEFAULT '',
     "created_at" timestamp with time zone DEFAULT now() NOT NULL
   )`,
+];
+
+// هجرة الجداول الموجودة فعلاً (آمنة ومتكررة): بتضيف الأعمدة الجديدة لو مش موجودة
+export const MIGRATION_STATEMENTS: string[] = [
+  `ALTER TABLE "investment_destinations" ADD COLUMN IF NOT EXISTS "currency" text DEFAULT 'EGP' NOT NULL`,
+  `ALTER TABLE "investment_entries" ADD COLUMN IF NOT EXISTS "direction" text DEFAULT 'in' NOT NULL`,
+  `ALTER TABLE "investment_entries" ADD COLUMN IF NOT EXISTS "dest_currency" text`,
+  `ALTER TABLE "investment_entries" ADD COLUMN IF NOT EXISTS "dest_amount" numeric(14, 2)`,
 ];

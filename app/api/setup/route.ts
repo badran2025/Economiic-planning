@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
-import { DDL_STATEMENTS } from "@/lib/db/ddl";
+import { DDL_STATEMENTS, MIGRATION_STATEMENTS } from "@/lib/db/ddl";
 import { sql } from "drizzle-orm";
 
 export const dynamic = "force-dynamic";
@@ -22,6 +22,7 @@ export async function GET(request: Request) {
       await db.execute(sql.raw(stmt));
       created++;
     }
+    for (const stmt of MIGRATION_STATEMENTS) await db.execute(sql.raw(stmt));
     return NextResponse.json({
       ok: true,
       message: `تم تجهيز قاعدة البيانات (${created} جدول).`,

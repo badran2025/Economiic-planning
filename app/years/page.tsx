@@ -1,19 +1,20 @@
 import Link from "next/link";
-import { getLedger, getYearsWithTotals } from "@/lib/queries";
+import { getInvestmentData, getLedger, getYearsWithTotals } from "@/lib/queries";
+import { InvestmentWallets } from "@/components/InvestmentWallets";
 import { WalletStatements, WalletStrip } from "@/components/WalletStatements";
 import { SetupNotice } from "@/components/SetupNotice";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ALL_END, ALL_START, buildStatement, ymOf } from "@/lib/wallets";
+import { ALL_END, ALL_START, buildInvestmentWallets, buildStatement, ymOf } from "@/lib/wallets";
 import { addYear, loadDefaults } from "@/app/actions";
 
 export const dynamic = "force-dynamic";
 
 export default async function YearsPage() {
-  let years, ledger;
+  let years, ledger, inv;
   try {
-    [years, ledger] = await Promise.all([getYearsWithTotals(), getLedger()]);
+    [years, ledger, inv] = await Promise.all([getYearsWithTotals(), getLedger(), getInvestmentData()]);
   } catch (e) {
     return <SetupNotice detail={e instanceof Error ? e.message : String(e)} />;
   }
@@ -30,6 +31,8 @@ export default async function YearsPage() {
         </p>
         <WalletStatements statement={all} periodLabel="من أول حركة لحد دلوقتي" />
       </section>
+
+      <InvestmentWallets wallets={buildInvestmentWallets(inv.rows, inv.dests, ALL_START, ALL_END)} />
 
       <section>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">

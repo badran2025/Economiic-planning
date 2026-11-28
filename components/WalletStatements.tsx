@@ -1,7 +1,7 @@
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { fmtEgp, fmtNumber } from "@/lib/format";
-import type { CurrencyStatement, Statement } from "@/lib/wallets";
+import type { CurrencyStatement, InvWallet, Statement } from "@/lib/wallets";
 
 const NAMES: Record<string, string> = { EGP: "محفظة الجنيه", SAR: "محفظة الريال", USD: "محفظة الدولار" };
 
@@ -34,9 +34,10 @@ function WalletCard({ st, showOpening }: { st: CurrencyStatement; showOpening: b
           </div>
         )}
         <Row label="دخل" value={st.income} sign="+" tone="text-emerald-600 dark:text-emerald-400" />
+        {st.fromInvestment !== 0 && <Row label="وارد من سحب استثمار" value={st.fromInvestment} sign="+" tone="text-blue-600 dark:text-blue-400" />}
         {st.transferIn !== 0 && <Row label="وارد من تحويل" value={st.transferIn} sign="+" tone="text-amber-600 dark:text-amber-400" />}
         <Row label="مصروفات" value={st.expenses} sign="−" tone="text-rose-600 dark:text-rose-400" />
-        {st.investment !== 0 && <Row label="استثمار" value={st.investment} sign="−" tone="text-blue-600 dark:text-blue-400" />}
+        {st.investment !== 0 && <Row label="محوّل لاستثمار" value={st.investment} sign="−" tone="text-blue-600 dark:text-blue-400" />}
         {st.transferOut !== 0 && <Row label="محوّل لعملة أخرى" value={st.transferOut} sign="−" tone="text-amber-600 dark:text-amber-400" />}
       </div>
 
@@ -80,7 +81,7 @@ export function WalletStatements({
 }
 
 // أرصدة مختصرة (الصفحة الرئيسية)
-export function WalletBalances({ statement }: { statement: Statement }) {
+export function WalletBalances({ statement, investments }: { statement: Statement; investments?: InvWallet[] }) {
   return (
     <Card className="gap-3 p-4">
       <h3 className="text-sm font-bold">معاك فعلاً دلوقتي</h3>
@@ -94,6 +95,21 @@ export function WalletBalances({ statement }: { statement: Statement }) {
           </div>
         ))}
       </div>
+      {investments && investments.length > 0 && (
+        <>
+          <h3 className="mt-1 text-sm font-bold">في الاستثمار</h3>
+          <div className="grid grid-cols-2 gap-2">
+            {investments.map((w) => (
+              <div key={w.key} className="rounded-lg border bg-muted/30 p-3">
+                <div className="text-xs text-muted-foreground">{w.name}</div>
+                <div dir="ltr" className="mt-0.5 text-right text-lg font-extrabold tabular-nums">
+                  {n(w.closing)} <span className="text-xs font-semibold text-muted-foreground">{w.currency}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
     </Card>
   );
 }
@@ -111,7 +127,7 @@ export function WalletStrip({ statement }: { statement: Statement }) {
       {statement.currencies.map((st) => (
         <div key={st.currency} className="contents">
           <span className="font-bold">{st.currency}</span>
-          <span className="tabular-nums text-emerald-600 dark:text-emerald-400">{n(st.income + st.transferIn)}</span>
+          <span className="tabular-nums text-emerald-600 dark:text-emerald-400">{n(st.income)}</span>
           <span className="tabular-nums text-rose-600 dark:text-rose-400">{n(st.expenses)}</span>
           <span className="tabular-nums text-blue-600 dark:text-blue-400">{n(st.investment)}</span>
           <span className={cn("font-bold tabular-nums", st.closing < 0 && "text-rose-600 dark:text-rose-400")}>{n(st.closing)}</span>

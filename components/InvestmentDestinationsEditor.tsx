@@ -6,21 +6,29 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { CURRENCIES } from "@/lib/constants";
 import { fmtEgp, fmtPercent, toNum } from "@/lib/format";
 
 type Dest = {
   id: number;
   name: string;
+  currency: string;
   percentage: string | number | null;
   targetAmount: string | number | null;
 };
-type Progress = { id: number; actual: number; target: number | null };
+type Progress = { id: number; currency: string; actual: number; target: number | null };
 type ServerAction = (fd: FormData) => Promise<void>;
 
 function Fields({ d }: { d?: Dest }) {
   return (
     <>
       <Input name="name" placeholder="اسم الوجهة" defaultValue={d?.name ?? ""} required />
+      <NativeSelect name="currency" defaultValue={d?.currency ?? "EGP"} aria-label="عملة الوجهة">
+        {CURRENCIES.map((c) => (
+          <NativeSelectOption key={c.code} value={c.code}>{c.label}</NativeSelectOption>
+        ))}
+      </NativeSelect>
       <Input
         type="text"
         inputMode="decimal"
@@ -54,7 +62,7 @@ export default function InvestmentDestinationsEditor({
 }) {
   const [editingId, setEditingId] = useState<number | null>(null);
   const addRef = useRef<HTMLFormElement>(null);
-  const grid = "grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto_auto_auto]";
+  const grid = "grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto_auto_auto_auto]";
   const progMap = new Map(progress.map((p) => [p.id, p]));
 
   return (
@@ -62,7 +70,7 @@ export default function InvestmentDestinationsEditor({
       <div>
         <h3 className="text-base font-bold">وجهات الاستثمار / توزيع الفائض</h3>
         <p className="mt-1 text-xs text-muted-foreground">
-          النسبة من الفائض اختيارية (للمقارنة بالخطة)، والهدف اختياري لمتابعة كام وصلت.
+          كل وجهة محفظة استثمار ليها عملة (ثاندر = جنيه، دولار البيت = دولار). النسبة والهدف اختياريين، والهدف بعملة الوجهة.
         </p>
       </div>
 
@@ -97,6 +105,7 @@ export default function InvestmentDestinationsEditor({
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <span className="font-semibold">{d.name}</span>
+                  <Badge variant="outline">{d.currency}</Badge>
                   {d.percentage !== null && <Badge variant="secondary">{fmtPercent(toNum(d.percentage))} من الفائض</Badge>}
                 </div>
                 <span className="flex gap-0.5">
@@ -112,11 +121,11 @@ export default function InvestmentDestinationsEditor({
                 </span>
               </div>
               <div className="mt-1 text-xs text-muted-foreground tabular-nums">
-                المُجمّع: <strong className="text-blue-600 dark:text-blue-400">{fmtEgp(actual)} EGP</strong>
-                {target !== null && <> من {fmtEgp(target)} EGP</>}
+                المُجمّع: <strong dir="ltr" className="inline-block text-blue-600 dark:text-blue-400">{fmtEgp(actual)} {d.currency}</strong>
+                {target !== null && <> من <span dir="ltr" className="inline-block">{fmtEgp(target)} {d.currency}</span></>}
               </div>
               {ratio !== null && (
-                <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-border">
+                <div className="mt-1.5 flex h-2 overflow-hidden rounded-full bg-border">
                   <div className="h-full bg-blue-500" style={{ width: `${ratio * 100}%` }} />
                 </div>
               )}

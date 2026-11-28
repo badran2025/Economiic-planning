@@ -1,12 +1,13 @@
 import Link from "next/link";
-import { getLedger } from "@/lib/queries";
+import { getInvestmentData, getLedger } from "@/lib/queries";
+import { InvestmentWallets } from "@/components/InvestmentWallets";
 import { WalletStatements, WalletStrip } from "@/components/WalletStatements";
 import { SetupNotice } from "@/components/SetupNotice";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { monthName } from "@/lib/constants";
 import { cn } from "@/lib/utils";
-import { buildStatement, isEmptyPeriod, ymOf } from "@/lib/wallets";
+import { buildInvestmentWallets, buildStatement, isEmptyPeriod, ymOf } from "@/lib/wallets";
 
 export const dynamic = "force-dynamic";
 
@@ -18,9 +19,9 @@ export default async function YearPage({
   const { year: yearStr } = await params;
   const year = parseInt(yearStr, 10);
 
-  let ledger;
+  let ledger, inv;
   try {
-    ledger = await getLedger();
+    [ledger, inv] = await Promise.all([getLedger(), getInvestmentData()]);
   } catch (e) {
     return <SetupNotice detail={e instanceof Error ? e.message : String(e)} />;
   }
@@ -41,6 +42,12 @@ export default async function YearPage({
         </h1>
         <WalletStatements statement={yearStmt} showOpening periodLabel="كشف حساب كل محفظة خلال السنة" />
       </section>
+
+      <InvestmentWallets
+        showOpening
+        periodLabel="حركة محافظ الاستثمار خلال السنة"
+        wallets={buildInvestmentWallets(inv.rows, inv.dests, ymOf(year, 1), ymOf(year, 12))}
+      />
 
       <section>
         <h2 className="mb-3 text-xl font-bold tracking-tight">الشهور</h2>

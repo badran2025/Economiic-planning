@@ -6,6 +6,7 @@ import {
   getMonthExpenses,
   getMonthIncome,
   getMonthInvestments,
+  getInvestmentData,
   getLedger,
   getMonthTotals,
   getMonthTransfers,
@@ -14,7 +15,8 @@ import {
   getPlanSummary,
 } from "@/lib/queries";
 import { WalletStatements } from "@/components/WalletStatements";
-import { buildStatement, ymOf } from "@/lib/wallets";
+import { buildInvestmentWallets, buildStatement, ymOf } from "@/lib/wallets";
+import { InvestmentWallets } from "@/components/InvestmentWallets";
 import { SetupNotice } from "@/components/SetupNotice";
 import MonthSection, { type AnyEntry } from "@/components/MonthSection";
 import { type GItem } from "@/components/GenerateRecurring";
@@ -48,9 +50,9 @@ export default async function MonthPage({
   const year = parseInt(yearStr, 10);
   const month = parseInt(monthStr, 10);
 
-  let totals, income, expenses, investments, people, categories, destinations, plan, sources, planned, transfers, ledger;
+  let totals, income, expenses, investments, people, categories, destinations, plan, sources, planned, transfers, ledger, inv;
   try {
-    [totals, income, expenses, investments, people, categories, destinations, plan, sources, planned, transfers, ledger] =
+    [totals, income, expenses, investments, people, categories, destinations, plan, sources, planned, transfers, ledger, inv] =
       await Promise.all([
         getMonthTotals(year, month),
         getMonthIncome(year, month),
@@ -64,6 +66,7 @@ export default async function MonthPage({
         getPlannedExpenses(),
         getMonthTransfers(year, month),
         getLedger(),
+        getInvestmentData(),
       ]);
   } catch (e) {
     return <SetupNotice detail={e instanceof Error ? e.message : String(e)} />;
@@ -71,7 +74,7 @@ export default async function MonthPage({
 
   const peopleOpts = people.filter((p) => p.active).map((p) => ({ id: p.id, name: p.name }));
   const categoryOpts = categories.filter((c) => c.active).map((c) => ({ id: c.id, name: c.name }));
-  const destOpts = destinations.filter((d) => d.active).map((d) => ({ id: d.id, name: d.name }));
+  const destOpts = destinations.filter((d) => d.active).map((d) => ({ id: d.id, name: d.name, currency: d.currency }));
 
   const incomeItems: GItem[] = sources
     .filter((s) => s.active)
@@ -116,13 +119,18 @@ export default async function MonthPage({
         />
       </section>
 
+      <InvestmentWallets
+        showOpening
+        periodLabel="حركة محافظ الاستثمار خلال الشهر"
+        wallets={buildInvestmentWallets(inv.rows, inv.dests, ymOf(year, month), ymOf(year, month)).filter((w) => w.deposits !== 0 || w.withdrawals !== 0 || w.opening !== 0)}
+      />
+
       <MonthSection
         type="income"
         title="الدخل"
         year={year}
         month={month}
         entries={income as unknown as AnyEntry[]}
-        total={totals.income}
         incomeSources={sources.filter((s) => s.active).map((s) => ({ id: s.id, name: s.name }))}
         addAction={addIncomeEntry}
         updateAction={updateIncomeEntry}
@@ -137,7 +145,6 @@ export default async function MonthPage({
         year={year}
         month={month}
         entries={expenses as unknown as AnyEntry[]}
-        total={totals.expenses}
         people={peopleOpts}
         categories={categoryOpts}
         addAction={addExpenseEntry}
@@ -153,7 +160,6 @@ export default async function MonthPage({
         year={year}
         month={month}
         entries={investments as unknown as AnyEntry[]}
-        total={totals.investment}
         destinations={destOpts}
         addAction={addInvestmentEntry}
         updateAction={updateInvestmentEntry}

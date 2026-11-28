@@ -22,6 +22,7 @@ import { CURRENCIES, currencySymbol } from "@/lib/constants";
 import { computeEgp, fmtEgp, fmtNumber, toNum } from "@/lib/format";
 
 type Opt = { id: number; name: string };
+type DestOpt = { id: number; name: string; currency: string };
 type EntryType = "income" | "expense" | "investment";
 
 const TONE: Record<EntryType, { dot: string; text: string }> = {
@@ -45,6 +46,9 @@ export type AnyEntry = {
   categoryName?: string | null;
   personName?: string | null;
   destinationName?: string | null;
+  direction?: string | null;
+  destCurrency?: string | null;
+  destAmount?: string | number | null;
 };
 
 type ServerAction = (fd: FormData) => Promise<void>;
@@ -57,10 +61,9 @@ type Props = {
   year: number;
   month: number;
   entries: AnyEntry[];
-  total: number;
   people?: Opt[];
   categories?: Opt[];
-  destinations?: Opt[];
+  destinations?: DestOpt[];
   incomeSources?: Opt[];
   addAction: ServerAction;
   updateAction: ServerAction;
@@ -130,7 +133,7 @@ function ClassifierInputs({
   type: EntryType;
   people?: Opt[];
   categories?: Opt[];
-  destinations?: Opt[];
+  destinations?: DestOpt[];
   incomeSources?: Opt[];
   entry?: AnyEntry;
 }) {
@@ -175,14 +178,25 @@ function ClassifierInputs({
         </>
       )}
       {type === "investment" && (
-        <Field label="الوجهة">
-          <NativeSelect name="destinationId" defaultValue={entry?.destinationId ?? ""}>
-            <NativeSelectOption value="">— بدون —</NativeSelectOption>
-            {(destinations ?? []).map((o) => (
-              <NativeSelectOption key={o.id} value={o.id}>{o.name}</NativeSelectOption>
-            ))}
-          </NativeSelect>
-        </Field>
+        <>
+          <Field label="الاتجاه">
+            <NativeSelect name="direction" defaultValue={entry?.direction === "out" ? "out" : "in"}>
+              <NativeSelectOption value="in">إيداع في الوجهة</NativeSelectOption>
+              <NativeSelectOption value="out">سحب من الوجهة</NativeSelectOption>
+            </NativeSelect>
+          </Field>
+          <Field label="الوجهة (محفظة الاستثمار)">
+            <NativeSelect name="destinationId" defaultValue={entry?.destinationId ?? ""}>
+              <NativeSelectOption value="">— بدون —</NativeSelectOption>
+              {(destinations ?? []).map((o) => (
+                <NativeSelectOption key={o.id} value={o.id}>{o.name} ({o.currency})</NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </Field>
+          <Field label="المبلغ على جهة الوجهة (لو عملتها مختلفة)">
+            <Input type="text" inputMode="decimal" name="destAmount" defaultValue={entry?.destAmount != null ? String(entry.destAmount) : ""} placeholder="فاضي = تقدير بسعر الإعدادات" />
+          </Field>
+        </>
       )}
       <Field label={type === "income" ? "اسم الدخل / المصدر" : "الوصف / البيان"}>
         <Input type="text" name="label" defaultValue={entry?.label ?? ""} placeholder={type === "income" ? "مثلاً: مكافأة أو اسم المصدر الجديد" : "وصف مختصر (اختياري)"} />
@@ -197,7 +211,6 @@ export default function MonthSection({
   year,
   month,
   entries,
-  total,
   people,
   categories,
   destinations,
@@ -222,8 +235,7 @@ export default function MonthSection({
       ? `0 EGP`
       : ["EGP", "SAR", "USD"].filter((c) => sums.has(c)).map((c) => `${fmtNumber(sums.get(c)!, 2)} ${c}`).join(" + ");
 
-  const classifierCols = type === "expense" ? 2 : type === "investment" ? 1 : 0;
-  const colCount = 5 + classifierCols + 1;
+  const colCount = 11;
 
   async function confirmGenerate(rows: GItem[]) {
     if (type === "income" && commitIncome) {
@@ -301,12 +313,14 @@ export default function MonthSection({
               <TableRow>
                 {type === "expense" && <TableHead className="text-right">البند</TableHead>}
                 {type === "expense" && <TableHead className="text-right">مركز التكلفة</TableHead>}
+                {type === "investment" && <TableHead className="text-right">الاتجاه</TableHead>}
                 {type === "investment" && <TableHead className="text-right">الوجهة</TableHead>}
                 <TableHead className="text-right">الوصف</TableHead>
                 <TableHead className="text-right">الأصلي</TableHead>
                 <TableHead className="text-right">العملة</TableHead>
                 <TableHead className="text-right">السعر</TableHead>
                 <TableHead className="text-right">EGP</TableHead>
+                {type === "investment" && <TableHead className="text-right">بعملة الوجهة</TableHead>}
                 <TableHead />
               </TableRow>
             </TableHeader>
@@ -341,12 +355,24 @@ export default function MonthSection({
                   <TableRow key={e.id}>
                     {type === "expense" && <TableCell>{e.categoryName ?? "—"}</TableCell>}
                     {type === "expense" && <TableCell>{e.personName ?? "—"}</TableCell>}
+                    {type === "investment" && (
+                      <TableCell>
+                        <Badge variant={e.direction === "out" ? "outline" : "secondary"}>{e.direction === "out" ? "سحب" : "إيداع"}</Badge>
+                      </TableCell>
+                    )}
                     {type === "investment" && <TableCell>{e.destinationName ?? "—"}</TableCell>}
                     <TableCell>{e.label || "—"}</TableCell>
                     <TableCell className="tabular-nums">{fmtNumber(e.originalAmount)}</TableCell>
                     <TableCell><Badge variant="secondary">{currencySymbol(e.currency)}</Badge></TableCell>
                     <TableCell className="tabular-nums text-muted-foreground">{e.currency === "EGP" ? "—" : fmtNumber(e.rate, 4)}</TableCell>
                     <TableCell className={cn("font-bold tabular-nums", tone.text)}>{fmtEgp(e.amountEgp)}</TableCell>
+                    {type === "investment" && (
+                      <TableCell className="tabular-nums" dir="ltr">
+                        {e.destinationName
+                          ? `${fmtNumber(e.destAmount ?? e.originalAmount, 2)} ${e.destCurrency ?? e.currency}`
+                          : "—"}
+                      </TableCell>
+                    )}
                     <TableCell>
                       <div className="flex gap-0.5">
                         <Button type="button" variant="ghost" size="icon" className="size-8" onClick={() => setEditingId(e.id)} aria-label="تعديل">
