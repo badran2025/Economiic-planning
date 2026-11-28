@@ -21,7 +21,8 @@ export type LedgerRow = { kind: LedgerKind; currency: string; ym: number; amount
 export type Rates = { EGP: number; SAR: number; USD: number };
 
 // تفصيل الوارد والصادر حسب الطرف التاني
-export type FlowDetail = { kind: "tin" | "tout" | "iout" | "investment"; peer: string; amount: number };
+// income: peer = "src:<اسم المصدر>" (الدخل جاي من أنهي مصدر)
+export type FlowDetail = { kind: "income" | "tin" | "tout" | "iout" | "investment"; peer: string; amount: number };
 
 export type CurrencyStatement = {
   currency: string;
@@ -67,6 +68,7 @@ export function parseRef(ref: string): WalletRef | null {
 
 // اسم المحفظة للعرض. destNames: رقم الوجهة ← اسمها
 export function walletLabel(ref: string, destNames: Record<number, string> = {}): string {
+  if (ref.startsWith("src:")) return ref.slice(4) || "دخل";
   const r = parseRef(ref);
   if (!r) return ref;
   if (r.kind === "cur") return `محفظة ${CUR_NAMES[r.currency] ?? r.currency}`;
@@ -130,10 +132,10 @@ export function buildStatement(rows: LedgerRow[], start: number, end: number, ra
       st.opening += plus ? r.amount : -r.amount; // قبل الفترة → رصيد أول المدة
       continue;
     }
-    if (r.kind === "income") st.income += r.amount;
-    else if (r.kind === "expense") st.expenses += r.amount;
+    if (r.kind === "expense") st.expenses += r.amount;
     else {
-      if (r.kind === "tin") st.transferIn += r.amount;
+      if (r.kind === "income") st.income += r.amount;
+      else if (r.kind === "tin") st.transferIn += r.amount;
       else if (r.kind === "iout") st.fromInvestment += r.amount;
       else if (r.kind === "tout") st.transferOut += r.amount;
       else if (r.kind === "investment") st.investment += r.amount;

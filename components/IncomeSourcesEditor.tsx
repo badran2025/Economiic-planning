@@ -6,7 +6,7 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { CURRENCIES } from "@/lib/constants";
+import { CURRENCIES, walletName, walletOptionLabel } from "@/lib/constants";
 import { fmtEgp, fmtNumber, toNum } from "@/lib/format";
 
 type Source = {
@@ -26,7 +26,7 @@ function Fields({ s }: { s?: Source }) {
       <Input name="name" placeholder="اسم المصدر" defaultValue={s?.name ?? ""} required />
       <NativeSelect name="currency" value={currency} onChange={(e) => setCurrency(e.target.value)}>
         {CURRENCIES.map((c) => (
-          <NativeSelectOption key={c.code} value={c.code}>{c.label}</NativeSelectOption>
+          <NativeSelectOption key={c.code} value={c.code}>{walletOptionLabel(c.code)}</NativeSelectOption>
         ))}
       </NativeSelect>
       <Input type="text" inputMode="decimal" name="defaultAmount" placeholder="المبلغ" defaultValue={s ? String(s.defaultAmount) : ""} required />
@@ -55,7 +55,7 @@ export default function IncomeSourcesEditor({
       <div>
         <h3 className="text-base font-bold">مصادر الدخل الثابتة</h3>
         <p className="mt-1 text-xs text-muted-foreground">
-          بتتكرر كل شهر لما تضغط «توليد الدخل الثابت». المبلغ × سعر التحويل = الدخل بالجنيه.
+          كل مصدر بيدخل محفظة معيّنة (الإيجار ← محفظة الجنيه، الراتب في السعودية ← محفظة الريال). لما تختاره وقت الإضافة المحفظة بتتحدد لوحدها وتقدر تغيّرها.
         </p>
       </div>
 
@@ -81,8 +81,13 @@ export default function IncomeSourcesEditor({
           ) : (
             <div key={s.id} className="flex items-center justify-between gap-2 rounded-md bg-muted/50 px-3 py-2">
               <div className="flex flex-col">
-                <span className="font-semibold">{s.name}</span>
-                <span className="text-xs text-muted-foreground tabular-nums">
+                <span className="font-semibold">
+                  {s.name}{" "}
+                  <span className="ms-1 rounded-full border bg-background px-2 py-0.5 text-xs font-medium text-muted-foreground">
+                    بيدخل {walletName(s.currency)}
+                  </span>
+                </span>
+                <span dir="ltr" className="text-right text-xs text-muted-foreground tabular-nums">
                   {fmtNumber(s.defaultAmount)} {s.currency}
                   {s.currency !== "EGP" ? ` × ${toNum(s.defaultRate)} = ${fmtEgp(toNum(s.defaultAmount) * toNum(s.defaultRate))} EGP` : ""}
                 </span>

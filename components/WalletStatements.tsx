@@ -36,7 +36,9 @@ function WalletCard({ st, showOpening, destNames }: { st: CurrencyStatement; sho
             <span dir="ltr" className="font-semibold tabular-nums">{n(st.opening)}</span>
           </div>
         )}
-        {st.income !== 0 && <Row label="دخل" value={st.income} sign="+" tone="text-emerald-600 dark:text-emerald-400" />}
+        {st.details.filter((d) => d.kind === "income").map((d) => (
+          <Row key={`s-${d.peer}`} label={`دخل من ${walletLabel(d.peer)}`} value={d.amount} sign="+" tone="text-emerald-600 dark:text-emerald-400" />
+        ))}
         {incoming.map((d) => (
           <Row key={`i-${d.kind}-${d.peer}`} label={`وارد من ${walletLabel(d.peer, destNames)}`} value={d.amount} sign="+" tone={d.kind === "iout" ? "text-blue-600 dark:text-blue-400" : "text-amber-600 dark:text-amber-400"} />
         ))}

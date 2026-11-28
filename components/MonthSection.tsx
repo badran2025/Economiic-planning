@@ -18,7 +18,7 @@ import {
 } from "@/components/ui/table";
 import GenerateRecurring, { type GItem } from "@/components/GenerateRecurring";
 import { cn } from "@/lib/utils";
-import { CURRENCIES, currencySymbol } from "@/lib/constants";
+import { CURRENCIES, walletName, walletOptionLabel } from "@/lib/constants";
 import { computeEgp, fmtEgp, fmtNumber, toNum } from "@/lib/format";
 
 type Opt = { id: number; name: string };
@@ -101,10 +101,10 @@ function CurrencyInputs({
       <Field label="المبلغ الأصلي">
         <Input type="text" inputMode="decimal" name="originalAmount" required value={original} onChange={(e) => setOriginal(e.target.value)} />
       </Field>
-      <Field label="العملة">
+      <Field label="المحفظة">
         <NativeSelect name="currency" value={currency} onChange={(e) => setCurrency(e.target.value)}>
           {CURRENCIES.map((c) => (
-            <NativeSelectOption key={c.code} value={c.code}>{c.label}</NativeSelectOption>
+            <NativeSelectOption key={c.code} value={c.code}>{walletOptionLabel(c.code)}</NativeSelectOption>
           ))}
         </NativeSelect>
       </Field>
@@ -317,7 +317,7 @@ export default function MonthSection({
                 {type === "investment" && <TableHead className="text-right">الوجهة</TableHead>}
                 <TableHead className="text-right">الوصف</TableHead>
                 <TableHead className="text-right">الأصلي</TableHead>
-                <TableHead className="text-right">العملة</TableHead>
+                <TableHead className="text-right">المحفظة</TableHead>
                 <TableHead className="text-right">السعر</TableHead>
                 <TableHead className="text-right">EGP</TableHead>
                 {type === "investment" && <TableHead className="text-right">بعملة الوجهة</TableHead>}
@@ -363,7 +363,7 @@ export default function MonthSection({
                     {type === "investment" && <TableCell>{e.destinationName ?? "—"}</TableCell>}
                     <TableCell>{e.label || "—"}</TableCell>
                     <TableCell className="tabular-nums">{fmtNumber(e.originalAmount)}</TableCell>
-                    <TableCell><Badge variant="secondary">{currencySymbol(e.currency)}</Badge></TableCell>
+                    <TableCell><Badge variant="secondary">{walletName(e.currency)}</Badge></TableCell>
                     <TableCell className="tabular-nums text-muted-foreground">{e.currency === "EGP" ? "—" : fmtNumber(e.rate, 4)}</TableCell>
                     <TableCell className={cn("font-bold tabular-nums", tone.text)}>{fmtEgp(e.amountEgp)}</TableCell>
                     {type === "investment" && (

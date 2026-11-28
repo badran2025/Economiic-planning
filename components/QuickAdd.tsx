@@ -8,9 +8,10 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import MonthYearPicker, { currentYM } from "@/components/MonthYearPicker";
 import TransferWizard from "@/components/TransferWizard";
+import WalletPicker from "@/components/WalletPicker";
 import { cn } from "@/lib/utils";
 import { computeEgp, fmtEgp, toNum } from "@/lib/format";
-import { CURRENCIES, monthName } from "@/lib/constants";
+import { monthName, walletName } from "@/lib/constants";
 
 type Opt = { id: number; name: string };
 type DestOpt = { id: number; name: string; currency: string };
@@ -298,35 +299,47 @@ export default function QuickAdd({
       {/* Step 4: المبلغ */}
       {(type === "income" || type === "expense") && step === 4 && (
         <div className="flex flex-col gap-2">
-          <StepTitle n={4}>المبلغ</StepTitle>
+          <StepTitle n={4}>{type === "income" ? "المحفظة والمبلغ" : "المحفظة والمبلغ"}</StepTitle>
           <div className="ps-8">
-            <div className="flex flex-col gap-3 rounded-lg border bg-muted/30 p-4">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div className="space-y-1.5">
-                  <Label className="text-xs text-muted-foreground">المبلغ الأصلي</Label>
-                  <Input type="text" inputMode="decimal" autoFocus value={original} onChange={(e) => setOriginal(e.target.value)} />
-                </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs text-muted-foreground">العملة</Label>
-                  <NativeSelect value={currency} onChange={(e) => {
-                    const c = e.target.value; setCurrency(c);
+            <div className="flex flex-col gap-4 rounded-lg border bg-muted/30 p-4">
+              {/* المحفظة: الدخل بيدخلها والمصروف بيتدفع منها */}
+              <div className="space-y-2">
+                <Label className="text-sm font-semibold">
+                  {type === "income" ? "الدخل ده هيدخل أنهي محفظة؟" : "المصروف ده هيتدفع من أنهي محفظة؟"}
+                </Label>
+                <WalletPicker
+                  value={currency}
+                  onChange={(c) => {
+                    setCurrency(c);
                     const d = defaultRates?.[c as "SAR" | "USD"];
                     if (c !== "EGP" && d) setRate(String(d));
-                  }}>
-                    {CURRENCIES.map((c) => <NativeSelectOption key={c.code} value={c.code}>{c.label}</NativeSelectOption>)}
-                  </NativeSelect>
+                  }}
+                />
+                <p className="text-xs text-muted-foreground">
+                  {type === "income"
+                    ? `هيزوّد رصيد ${walletName(currency)}. (الإيجار بيدخل محفظة الجنيه، والراتب في السعودية بيدخل محفظة الريال.)`
+                    : `هينقص من رصيد ${walletName(currency)}.`}
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label className="text-xs text-muted-foreground">المبلغ <span dir="ltr" className="inline-block">({currency})</span></Label>
+                  <Input type="text" inputMode="decimal" autoFocus value={original} onChange={(e) => setOriginal(e.target.value)} />
                 </div>
                 {!isEgp && (
                   <div className="space-y-1.5">
-                    <Label className="text-xs text-muted-foreground">سعر التحويل للجنيه</Label>
+                    <Label className="text-xs text-muted-foreground">سعر الـ {currency} بالجنيه (للتقارير)</Label>
                     <Input type="text" inputMode="decimal" placeholder="13.6" value={rate} onChange={(e) => setRate(e.target.value)} />
                   </div>
                 )}
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-sm text-muted-foreground">المقابل بالجنيه: <span className={cn("text-base font-bold tabular-nums", m.text)}>{fmtEgp(egp)} EGP</span></span>
+                <span className="text-sm text-muted-foreground">
+                  {isEgp ? "" : <>المقابل بالجنيه: <span dir="ltr" className={cn("inline-block text-base font-bold tabular-nums", m.text)}>{fmtEgp(egp)} EGP</span></>}
+                </span>
                 <Button type="button" onClick={onSubmit} disabled={saving || toNum(original) === 0} className={cn(m.submit)}>
-                  {saving ? "جارٍ الحفظ..." : `+ إضافة ${m.label}`}
+                  {saving ? "جارٍ الحفظ..." : type === "income" ? `+ إضافة ${m.label} لـ${walletName(currency)}` : `+ إضافة ${m.label} من ${walletName(currency)}`}
                 </Button>
               </div>
             </div>

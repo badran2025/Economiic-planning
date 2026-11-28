@@ -25,6 +25,16 @@ export const CURRENCIES: { code: CurrencyCode; label: string; symbol: string }[]
   { code: "USD", label: "USD", symbol: "USD" },
 ];
 
+// محفظة الصرف = محفظة لكل عملة. الاسم اللي بيظهر للمستخدم:
+export const WALLET_NAMES: Record<string, string> = { EGP: "محفظة الجنيه", SAR: "محفظة الريال", USD: "محفظة الدولار" };
+export function walletName(code: string): string {
+  return WALLET_NAMES[code] ?? code;
+}
+// «محفظة الجنيه (EGP)» — للقوائم المنسدلة
+export function walletOptionLabel(code: string): string {
+  return `${walletName(code)} (${code})`;
+}
+
 export function currencyLabel(code: string): string {
   return CURRENCIES.find((c) => c.code === code)?.label ?? code;
 }
